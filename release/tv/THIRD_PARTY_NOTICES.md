@@ -7,3 +7,31 @@ The MIT License in this repository applies only to the original Mowj TV code. Th
 - [Vazirmatn 33.0.3](https://github.com/rastikerdar/vazirmatn) — SIL Open Font License 1.1 (`public/tv/assets/fonts/`, license in `Vazirmatn-OFL.txt`)
 
 These files keep their own licenses and are not relicensed by Mowj TV. Channel names, logos, trademarks and audiovisual streams remain the property of their respective owners. The images in `public/tv/logos/` are reduced copies of the logos referenced by the IPTV-ORG playlists, kept only so the channel list can identify each channel; they were resized with the [wsrv.nl](https://wsrv.nl/) image service. The IPTV-ORG license covers its repository data and software; it does not grant rights to third-party broadcasts.
+
+## Additional Persian stream listings
+
+Selected entries from [IPTV Iran](https://github.com/shayanline/iptv-iran) are included in the channel data.
+
+```
+MIT License
+
+Copyright (c) 2026 Shayan Khaksar
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

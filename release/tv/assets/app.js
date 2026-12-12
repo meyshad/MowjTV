@@ -78,7 +78,7 @@
 
   var PREFS_KEY = "mowj-tv-prefs-v2";
   var STATUS_KEY = "mowj-tv-status-v2";
-  var CACHE_PREFIX = "v2:";                 // lists cached by earlier versions are ignored and removed
+  var CACHE_PREFIX = "v3:";                 // lists cached by earlier versions are ignored and removed
   var STATUS_OK_TTL = 12 * 3600 * 1000;
   var STATUS_BAD_TTL = 3 * 3600 * 1000;
   var STATUS_UNREACHABLE_TTL = 20 * 60 * 1000;
@@ -92,6 +92,7 @@
   var STATUS_MAX_ENTRIES = 1500;
   var SCAN_CONCURRENCY = 2;
   var SCAN_LIMIT = 200;                      // one "check" press probes at most this many channels
+  var SOURCE_LIMIT = 4;                     // bound retries on channels with dozens of mirrors
   var START_TIMEOUT_MS = 20000;              // per source, before trying the next one
   var RECONNECT_DELAYS = [1000, 3000, 6000, 12000, 20000, 30000];
   var AUTO_RETRY_DELAYS = [6000, 15000];     // after every source failed with a transient error
@@ -562,7 +563,7 @@
       logo: channel.logo,
       group: channel.group,
       quality: channel.quality,
-      sources: channel.sources.slice(0, 3),
+      sources: channel.sources.slice(0, SOURCE_LIMIT),
     };
   }
 
@@ -599,6 +600,7 @@
       if (rankOf(channel.id) === 2) return "معمولاً روی این اینترنت پخش نمی‌شود";
       var parts = [];
       if (channel.group) parts.push(channel.group);
+      if (channel.sources.length > 1) parts.push(fa(Math.min(SOURCE_LIMIT, channel.sources.length)) + " منبع");
       if (channel.part) parts.push("پخش غیرمداوم");
       if (channel.geo) parts.push("محدودیت منطقه‌ای");
       return parts.join(" · ");
@@ -883,6 +885,7 @@
     };
 
     api.canProbe = function (channel) {
+      if (typeof fetch !== "function") return false;
       var url = channel && channel.sources[0] && channel.sources[0].url;
       return Boolean(url && /\.m3u8(?:$|[?#])/i.test(url) && typeof AbortController !== "undefined");
     };
@@ -904,45 +907,61 @@
       }, PROBE_DWELL_MS);
     };
 
-    api.abortAll = function () {
-      Object.keys(checking).forEach(function (id) {
-        checking[id].abort();
-      });
+    api.abort = function (id) {
+      if (checking[id]) checking[id].abort();
     };
 
-    /* One small request for the channel's playlist (a few KB). Resolves with
-     * the stored code, or 0 when it was aborted. */
+    api.abortAll = function () {
+      Object.keys(checking).forEach(api.abort);
+    };
+
+    // A failed primary is not a failed channel. Check the same URLs as playback.
     api.check = function (channel) {
       if (!api.canProbe(channel) || checking[channel.id]) return Promise.resolve(0);
-      var controller = new AbortController();
-      var timedOut = false;
-      checking[channel.id] = controller;
-      list.refreshRow(channel.id);
-      var timer = setTimeout(function () {
-        timedOut = true;
-        controller.abort();
-      }, PROBE_TIMEOUT_MS);
+      var sources = channel.sources.slice(0, SOURCE_LIMIT);
+      var transient = false;
       function done(code) {
-        clearTimeout(timer);
         delete checking[channel.id];
         if (code) setStatus(channel.id, code);
         else list.refreshRow(channel.id);
         return code;
       }
-      return fetch(channel.sources[0].url, { credentials: "omit", cache: "no-store", signal: controller.signal })
-        .then(function (response) {
-          // 408/429 mean "busy right now", not "gone"; they must not sink a channel for a week.
-          var hard = response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429;
-          if (!response.ok) return done(hard ? 2 : 3);
-          return response.text().then(function (text) {
-            return done(text.indexOf("#EXTM3U") !== -1 ? 1 : 2);
+      function attempt(index) {
+        if (index >= sources.length) return done(transient ? 3 : 2);
+        var url = sources[index].url;
+        if (!/\.m3u8(?:$|[?#])/i.test(url)) return done(0);
+        var controller = new AbortController();
+        var timedOut = false;
+        checking[channel.id] = controller;
+        var timer = setTimeout(function () {
+          timedOut = true;
+          controller.abort();
+        }, PROBE_TIMEOUT_MS);
+        return fetch(url, { credentials: "omit", cache: "no-store", signal: controller.signal })
+          .then(function (response) {
+            if (!response.ok) {
+              if (response.status >= 500 || response.status === 408 || response.status === 429) transient = true;
+              return false;
+            }
+            return response.text().then(function (text) {
+              return /^\s*#EXTM3U/.test(text) && /#EXT(?:INF|-X-STREAM-INF):/.test(text);
+            });
+          }).then(function (ok) {
+            clearTimeout(timer);
+            if (controller.signal.aborted && !timedOut) return done(0);
+            if (!ok) return attempt(index + 1);
+            if (index) channel.sources.unshift(channel.sources.splice(index, 1)[0]);
+            return done(1);
+          }, function () {
+            clearTimeout(timer);
+            if (controller.signal.aborted && !timedOut) return done(0);
+            transient = true;
+            return attempt(index + 1);
           });
-        })
-        .catch(function () {
-          // CORS refusals and network failures look identical from a browser.
-          // A cancelled check (category change, playback started) records nothing.
-          return done(controller.signal.aborted && !timedOut ? 0 : 3);
-        });
+      }
+      var result = attempt(0);
+      list.refreshRow(channel.id);
+      return result;
     };
 
     return api;
@@ -961,6 +980,7 @@
     var checked = 0;
     var total = 0;
     var waitTimer = null;
+    var scanId = 0;
 
     function button() {
       return $("scanBtn");
@@ -993,10 +1013,12 @@
         waitTimer = setTimeout(pump, 3000);
         return;
       }
+      var id = scanId;
       while (active && running < SCAN_CONCURRENCY && queue.length) {
         var channel = queue.shift();
         running += 1;
         probe.check(channel).then(function () {
+          if (id !== scanId || !active) return;
           running -= 1;
           checked += 1;
           label();
@@ -1049,12 +1071,13 @@
         return;
       }
       active = true;
+      scanId += 1;
       checked = 0;
       running = 0;
       total = queue.length;
       label();
       // A playlist request is a few kilobytes; tell the user what this costs.
-      toast("بررسی " + fa(total) + " شبکه · حدود " + fa(total * 3) + " کیلوبایت");
+      toast("بررسی " + fa(total) + " شبکه · چند کیلوبایت برای هر منبع");
       pump();
     }
 
@@ -1089,6 +1112,7 @@
   var video = $("video");
 
   var player = (function () {
+    var defaultTitle = document.title;
     var P = {
       token: 0,
       hls: null,
@@ -1128,6 +1152,7 @@
     }
 
     function teardownMedia() {
+      document.title = defaultTitle;
       clearTimer("start");
       clearTimer("reconnect");
       if (P.hls) {
@@ -1182,9 +1207,11 @@
       P.token += 1;
       teardownMedia();
       clearAllTimers();
+      probe.cancelDwell();
+      probe.abort(channel.id);
       P.channel = channel;
       state.current = channel;
-      P.sources = channel.sources.slice(0, 4);
+      P.sources = channel.sources.slice(0, SOURCE_LIMIT);
       P.si = 0;
       P.userPaused = false;
       P.prompt = false;
@@ -1222,6 +1249,10 @@
       };
       armStart();
 
+      if (/\.mp4(?:$|[?#])/i.test(source.url)) {
+        startNative(source, token);
+        return;
+      }
       hlsReady(function (Hls) {
         if (token !== P.token) return;
         if (Hls && Hls.isSupported()) startHls(Hls, source, token);
@@ -1235,6 +1266,7 @@
     }
 
     function hlsConfig() {
+      var manifestRetries = P.si + 1 < P.sources.length ? 0 : 1;
       var retry = function (n, delay, max) {
         return { maxNumRetry: n, retryDelayMs: delay, maxRetryDelayMs: max, backoff: "exponential" };
       };
@@ -1259,8 +1291,8 @@
           default: {
             maxTimeToFirstByteMs: 10000,
             maxLoadTimeMs: 15000,
-            timeoutRetry: retry(1, 0, 0),
-            errorRetry: retry(1, 1500, 4000),
+            timeoutRetry: retry(manifestRetries, 0, 0),
+            errorRetry: retry(manifestRetries, 1500, 4000),
           },
         },
         playlistLoadPolicy: {
@@ -1297,7 +1329,7 @@
       });
       hls.on(Hls.Events.ERROR, function (evt, data) {
         if (token !== P.token) return;
-        onHlsError(Hls, data, token);
+        onHlsError(Hls, data);
       });
       hls.loadSource(source.url);
       hls.attachMedia(video);
@@ -1334,13 +1366,12 @@
       if (code >= 400) return "http-" + code;
       if (/TimeOut/i.test(data.details || "")) return "timeout";
       if (data.type === "mediaError") return "media";
-      // The master playlist loaded but its variants could not be read: that is a CORS lock,
-      // not a slow network, so retrying would only waste data.
-      if (P.manifestOk && /levelLoad|fragLoad|keyLoad/i.test(data.details || "")) return "cors";
+      // A browser cannot distinguish blocked cross-origin reads from network failures.
+      if (P.manifestOk && /levelLoad|fragLoad|keyLoad/i.test(data.details || "")) return "segment";
       return "network";
     }
 
-    function onHlsError(Hls, data, token) {
+    function onHlsError(Hls, data) {
       if (!data.fatal) return;
       var kind = errorKind(data);
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !P.mediaRecovered) {
@@ -1361,6 +1392,7 @@
 
     function nextSource(kind) {
       P.lastError = kind;
+      P.token += 1; // ignore late callbacks from the previous source
       teardownMedia();
       P.si += 1;
       if (P.si < P.sources.length) startSource();
@@ -1377,14 +1409,14 @@
       if (/^http-5/.test(kind)) return "سرور پخش موقتاً از کار افتاده است.";
       if (kind === "http-429") return "سرور پخش موقتاً درخواست‌ها را محدود کرده است.";
       if (kind === "timeout") return "پاسخ سرور خیلی کند بود.";
-      if (kind === "cors") return "این شبکه پخش در سایت‌های دیگر را مسدود کرده است (CORS).";
+      if (kind === "segment") return "فهرست پخش باز شد، اما دریافت ویدیو ناموفق بود. ممکن است مشکل از ارتباط یا مجوز پخش باشد.";
       if (kind === "media" || kind === "unsupported") return "فرمت تصویر این شبکه با این مرورگر سازگار نیست.";
       return "سرور پاسخ نداد یا پخش در مرورگر را مجاز نکرده است.";
     }
 
     function fail() {
       var kind = P.lastError || "network";
-      var transient = kind === "timeout" || kind === "network" || kind === "http-429" || /^http-5/.test(kind);
+      var transient = kind === "segment" || kind === "timeout" || kind === "network" || kind === "http-429" || /^http-5/.test(kind);
       clearAllTimers();
       teardownMedia();
       ui.setPlaying(false);
@@ -1413,6 +1445,10 @@
 
     function reconnect(kind) {
       if (P.timers.reconnect) return;
+      if (P.si + 1 < P.sources.length && (P.reconnects >= 1 || /^http-40[134]$/.test(kind))) {
+        nextSource(kind);
+        return;
+      }
       if (P.reconnects >= RECONNECT_DELAYS.length) {
         P.lastError = kind;
         fail();
@@ -1420,6 +1456,7 @@
       }
       var delay = RECONNECT_DELAYS[P.reconnects];
       P.reconnects += 1;
+      P.token += 1;
       var token = P.token;
       showStatus("اتصال دوباره…", "ارتباط با سرور پخش قطع شد", "busy");
       teardownMedia();
@@ -1564,7 +1601,10 @@
       P.prompt = false;
       if (!P.started) {
         P.started = true;
+        document.title = P.channel.name || defaultTitle;
         P.autoRetries = 0;
+        var at = P.channel.sources.indexOf(P.sources[P.si]);
+        if (at > 0) P.channel.sources.unshift(P.channel.sources.splice(at, 1)[0]);
         setStatus(P.channel.id, 1);
         osd.show(P.channel, ui.qualitySummary());
       }
@@ -2614,12 +2654,23 @@
   function setChannels(channels, keepFocus, savedAt) {
     scan.stop();
     state.channels = orderChannels(channels);
+    if (!state.cat.favorites && prefs.favorites.length) {
+      var latest = Object.create(null);
+      channels.forEach(function (item) { latest[item.id] = item; });
+      prefs.favorites = prefs.favorites.map(function (fav) {
+        return latest[fav.id] ? favoriteRecord(latest[fav.id]) : fav;
+      });
+      savePrefs();
+    }
     adoptPendingFavorites(channels);
     applyView(keepFocus);
     updateFoot(savedAt);
   }
 
   function loadCategory(key, forceRefresh) {
+    scan.stop();
+    probe.cancelDwell();
+    probe.abortAll();
     var cat = categoryByKey(key) || categoryByKey("fas");
     if (cat.favorites && !prefs.favorites.length) cat = categoryByKey("fas");
     var focusInList = list.hasFocus() || !document.activeElement || document.activeElement === document.body;
@@ -2660,14 +2711,18 @@
       }
       if (forceRefresh) remoteDown(false); // "Retry" gives the online source another chance
       var request = { cancel: function () {} };
+      // Fetch the compact same-origin list once, also used on remote timeout.
+      var bundled;
+      function local() {
+        if (!bundled) bundled = loadLocal(cat, cached, forceRefresh);
+        return bundled;
+      }
       var lists = window.MowjLists;
       var job = {
         remote: lists && REMOTE_SOURCES[cat.key] ? function () {
-          return loadRemote(cat, request);
+          return loadRemote(cat, request, local().catch(function () { return null; }));
         } : null,
-        local: function () {
-          return loadLocal(cat, cached, forceRefresh);
-        },
+        local: local,
         isUnreachable: function () {
           return remoteDown();
         },
@@ -2721,7 +2776,7 @@
   }
 
   // One try at the online playlists of a category, cut off after REMOTE_TIMEOUT_MS.
-  function loadRemote(cat, request) {
+  function loadRemote(cat, request, bundled) {
     var lists = window.MowjLists;
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     var xhrs = [];
@@ -2754,11 +2809,14 @@
         xhr.send();
       });
     });
-    return Promise.all(texts).then(function (bodies) {
+    return Promise.all([Promise.all(texts), bundled]).then(function (results) {
+      var bodies = results[0];
       var entries = [];
       bodies.forEach(function (text) {
         entries = entries.concat(lists.parseM3u(text));
       });
+      if (!entries.length) throw new Error("bad list");
+      if (results[1]) entries = lists.mergeBundled(entries, results[1].data.c);
       var built = lists.buildRows(entries, {
         corsLockedHosts: CORS_LOCKED_HOSTS,
         logoFor: function (base, logoUrl) {
@@ -2784,7 +2842,7 @@
       var url = listUrl(cat, index);
       return fetchText(url, cat.timeout || 25000, forceRefresh).then(function (text) {
         var data = JSON.parse(text);
-        parseList(data); // throws on a broken file
+        if (!data || !Array.isArray(data.c)) throw new Error("bad list");
         return { data: data, text: text, version: data.v || (index && index.v) };
       }).catch(function (error) {
         if (cached) {
@@ -2880,7 +2938,7 @@
 
     return {
       push: function (digit) {
-        if (buffer.length >= 4) buffer = "";
+        if (buffer.length >= Math.max(4, String(state.channels.length).length)) buffer = "";
         buffer += String(digit);
         $("numpad").textContent = fa(buffer) + "‒";
         setHidden($("numpad"), false);
@@ -3285,8 +3343,9 @@
   function init() {
     if (!Element.prototype.closest) {
       Element.prototype.closest = function (selector) {
-        var el = this;
-        var matches = el.matches || el.webkitMatchesSelector || el.msMatchesSelector;
+        var matches = this.matches || this.webkitMatchesSelector || this.msMatchesSelector;
+        if (matches.call(this, selector)) return this;
+        var el = this.parentElement;
         while (el && el.nodeType === 1) {
           if (matches.call(el, selector)) return el;
           el = el.parentElement;

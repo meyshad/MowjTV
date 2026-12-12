@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "release/**", // Generated copies of public/tv
+    "public/tv/assets/vendor/**", // Third-party minified player
     "next-env.d.ts",
   ]),
 ]);

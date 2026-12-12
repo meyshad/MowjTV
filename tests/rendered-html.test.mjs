@@ -59,6 +59,9 @@ test("ships a self-hosted TV folder", async () => {
   }
   assert.doesNotMatch(html, /<video[^>]+\scontrols(?:\s|>)/i);
   assert.doesNotMatch(html, /<video[^>]+\smuted/i);
+  assert.match(script, /var defaultTitle = document\.title;/);
+  assert.match(script, /video\.addEventListener\("playing", function \(\) \{[^]*?document\.title = P\.channel\.name \|\| defaultTitle;/);
+  assert.match(script, /function teardownMedia\(\) \{\s*document\.title = defaultTitle;/);
   assert.doesNotMatch(html, /bootstrap-icons/, "icons are inline, no extra requests");
 
   // Old TV engines: plain ES5 syntax only.
@@ -151,7 +154,21 @@ test("ships a self-hosted TV folder", async () => {
     for (const link of row[6]) assert.match(link, /^https:\/\//);
   }
   assert.doesNotMatch(JSON.stringify(fas), /ncdn\.telewebion\.ir/);
-  for (const key of Object.keys(index.lists)) assert.ok(index.lists[key].n <= 1200, `${key} is capped for a TV`);
+  for (const [key, info] of Object.entries(index.lists)) {
+    const file = new URL(`../public/tv/data/${key}.json`, import.meta.url);
+    const data = JSON.parse(await readFile(file, "utf8"));
+    assert.equal(data.v, index.v);
+    assert.equal(data.c.length, info.n);
+    assert.equal(data.c.length, data.playable, `${key} must not truncate the list`);
+    for (const row of data.c) {
+      assert.ok(row[6].length > 0);
+      assert.equal(new Set(row[6]).size, row[6].length);
+      for (const url of row[6]) assert.match(url, /^https:\/\//);
+    }
+  }
+  assert.ok(index.lists.all.n > 8000, "detect partial global downloads");
+  assert.ok(fas.c.some((row) => row[0] === "IranInternational.uk@SD" && row[6].length > 1));
+  assert.ok(fas.c.some((row) => row[0] === "iFilmPersian.ir@SD"));
   const logoFiles = new Set(await readdir(new URL("../public/tv/logos/", import.meta.url)));
   const referenced = fas.c.map((row) => row[2]).filter(Boolean);
   assert.ok(referenced.length > 50, "most Persian channels have a logo");
@@ -179,7 +196,8 @@ test("ships a self-hosted TV folder", async () => {
   for (const file of await readdir(new URL("../public/tv/data/", import.meta.url))) {
     dataBytes += (await stat(new URL(`../public/tv/data/${file}`, import.meta.url))).size;
   }
-  assert.ok(dataBytes < 3000000, "bundled channel lists should stay small");
+  assert.ok(dataBytes < 6000000, "keep all bundled categories under 6 MB combined");
+  assert.ok(index.lists.all.kb < 2048, "even the largest individual download stays under 2 MB");
   assert.ok(styleInfo.size < 40000, "TV stylesheet should stay lightweight");
 });
 
@@ -292,6 +310,47 @@ test("filters and merges playlists the same way online and at build time", async
   assert.deepEqual(plain(built.c[0]), ["One.ir@SD", "One", "One.ir.webp", "news", 720, 1, ["https://a.example/one.m3u8"]]);
   const build = await readFile(new URL("../scripts/build-data.mjs", import.meta.url), "utf8");
   assert.match(build, /runInNewContext\(await readFile\(new URL\("assets\/lists\.js", TV\)/, "the build uses the same parser");
+});
+
+test("merges fresh URLs, checked replacements and bundled-only channels by exact feed", async () => {
+  const { buildRows, mergeBundled } = await loadLists();
+  const bundled = [
+    ["Test.ir@SD", "Test", "", "news", 480, 0, ["https://backup/a.m3u8", "https://old/a.m3u8"]],
+    ["Test.ir@HD", "Test HD", "", "news", 720, 1, ["https://hd/a.m3u8"]],
+  ];
+  const entries = [
+    { id: "Test.ir@SD", title: "Test", url: "https://old/a.m3u8" },
+    { id: "Test.ir@HD", title: "Test HD", url: "http://insecure/a.m3u8" },
+  ];
+  const merged = (input) => plain(buildRows(mergeBundled(input, bundled), {}).c);
+  assert.deepEqual(merged(entries).sort(), bundled.slice().sort());
+  assert.deepEqual(merged(entries.slice(0, 1)), bundled);
+  const fresh = { id: "Test.ir@SD", title: "Test", url: "https://new/a.m3u8" };
+  assert.deepEqual(merged([fresh, fresh])[0][6], [fresh.url, ...bundled[0][6]]);
+});
+
+test("playlist checks try backups, promote success, and respect cancellation", async () => {
+  const script = await readFile(new URL("../public/tv/assets/app.js", import.meta.url), "utf8");
+  const start = script.indexOf("var probe = (function");
+  const source = script.slice(start, script.indexOf("  /*", start));
+  const results = [];
+  const sandbox = {
+    SOURCE_LIMIT: 4, PROBE_TIMEOUT_MS: 1000, AbortController, setTimeout, clearTimeout,
+    list: { refreshRow() {} }, setStatus: (id, code) => results.push(code),
+    fetch: async (url) => url.includes("backup")
+      ? new Response("#EXTM3U\n#EXTINF:6,\nvideo.ts")
+      : new Response("Not Found", { status: 404 }),
+  };
+  runInNewContext(source, sandbox);
+  const channel = { id: "test", sources: [{ url: "https://old/a.m3u8" }, { url: "https://backup/a.m3u8" }] };
+  assert.equal(await sandbox.probe.check(channel), 1);
+  assert.equal(channel.sources[0].url, "https://backup/a.m3u8");
+  sandbox.fetch = async () => new Response("#EXTM3U");
+  assert.equal(await sandbox.probe.check(channel), 2);
+  const pending = sandbox.probe.check(channel);
+  sandbox.probe.abortAll();
+  assert.equal(await pending, 0);
+  assert.deepEqual(results, [1, 2]);
 });
 
 test("reads online only the small categories, from the same playlists as the build", async () => {

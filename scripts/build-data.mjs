@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
- * Builds the channel data that ships with Mowj TV, so the app reads nothing
- * from third-party hosts at runtime (only the video streams themselves).
+ * Builds the channel data shipped with Mowj TV. The TV can use the bundled
+ * data even when the optional online playlist refresh is unavailable.
  *
  *   public/tv/data/<category>.json  browser-playable channels of each category
  *   public/tv/data/index.json       data version and list sizes
@@ -61,7 +61,7 @@ const SOURCES = {
   all: ["index"],
 };
 
-// Parsing, filtering, merging and the per-list cap live in public/tv/assets/lists.js,
+// Parsing, filtering and merging live in public/tv/assets/lists.js,
 // which the app also uses for lists it reads online, so both always agree.
 const lists = (() => {
   const sandbox = {};
@@ -82,7 +82,7 @@ const { parseM3u, buildRows, baseId, logoName } = lists.MowjLists;
 async function getText(url) {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.text();
     } catch (error) {
@@ -194,8 +194,44 @@ async function buildLogos(logoWanted) {
   return state;
 }
 
+// The public M3Us often pick only one link. Index the full streams feed
+// at build time, never on a TV. Never borrow another region's or feed's URL.
+async function readAlternatives() {
+  const streams = JSON.parse(await getText("https://iptv-org.github.io/api/streams.json"));
+  const byId = new Map();
+  for (const stream of streams) {
+    if (!stream.channel || !stream.feed || stream.referrer || stream.user_agent) continue;
+    if (!/\.m3u8(?:$|[?#])/i.test(stream.url) ||
+        !lists.MowjLists.playable(stream.url, "", "", CORS_LOCKED_HOSTS)) continue;
+    const id = stream.channel + "@" + stream.feed;
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(stream.url);
+  }
+  if (!byId.size) throw new Error("Missing stream alternatives");
+  return byId;
+}
+
+function enrich(key, entries, alternatives, persian) {
+  const ids = new Set(entries.map((entry) => entry.id));
+  const preferred = persian.filter((entry) => ids.has(entry.id) || key === "fas" || key === "all" ||
+    SOURCES[key].includes("categories/" + entry.group));
+  const channels = preferred.concat(entries);
+  const result = channels.slice();
+  const seen = new Set();
+  for (const entry of channels) {
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    for (const url of alternatives.get(entry.id) || []) {
+      if (url !== entry.url) result.push({ ...entry, url, ref: "", ua: "" });
+    }
+  }
+  return result;
+}
+
 async function main() {
   await mkdir(DATA_DIR, { recursive: true });
+  const alternatives = await readAlternatives();
+  const persian = parseM3u(await readFile(new URL("persian.m3u", import.meta.url), "utf8"));
   const categories = {};
   const logoWanted = new Map();
   const text = {};
@@ -206,8 +242,8 @@ async function main() {
       text[path] = text[path] || (await getText(`${IPTV}${path}.m3u`));
       entries.push(...parseM3u(text[path]));
     }
-    categories[key] = entries;
-    const first = buildRows(entries, { corsLockedHosts: CORS_LOCKED_HOSTS });
+    categories[key] = enrich(key, entries, alternatives, persian);
+    const first = buildRows(categories[key], { corsLockedHosts: CORS_LOCKED_HOSTS });
     for (const channel of first.kept) {
       const base = baseId(channel.head.id);
       if (base && /^https:\/\//i.test(channel.logo) && !logoWanted.has(base)) logoWanted.set(base, channel.logo);
@@ -237,7 +273,7 @@ async function main() {
     const json = JSON.stringify({ format: DATA_FORMAT, v: version, ...body });
     await writeFile(new URL(`${key}.json`, DATA_DIR), `${json}\n`);
     written.add(`${key}.json`);
-    lists[key] = { n: body.c.length, kb: Math.round(json.length / 1024) };
+    lists[key] = { n: body.c.length, kb: Math.round(Buffer.byteLength(json) / 1024) };
   }
   // Read first by the app (a few hundred bytes): when "v" changes, cached lists are dropped.
   await writeFile(new URL("index.json", DATA_DIR), `${JSON.stringify({ format: DATA_FORMAT, v: version, lists })}\n`);
