@@ -4,8 +4,6 @@
 (function (root) {
   "use strict";
 
-  var MAX_CHANNELS = 1200; // a TV list is browsed page by page; past this it stops being useful
-
   function attr(line, name) {
     var match = line.match(new RegExp(name + '="([^"]*)"'));
     return match ? match[1] : "";
@@ -79,7 +77,7 @@
    * options: corsLockedHosts, logoFor(base, logoUrl) -> file name or "" */
   function buildRows(entries, options) {
     var order = [];
-    var byKey = {};
+    var byKey = Object.create(null);
     for (var i = 0; i < entries.length; i += 1) {
       var entry = entries[i];
       var key = entry.id || "n:" + String(entry.title).toLowerCase();
@@ -91,6 +89,7 @@
       }
       if (!channel.logo && entry.logo) channel.logo = entry.logo;
       if (playable(entry.url, entry.ref, entry.ua, options.corsLockedHosts) && channel.urls.indexOf(entry.url) === -1) {
+        if (!channel.urls.length) channel.head = entry;
         channel.urls.push(entry.url);
       }
     }
@@ -98,24 +97,6 @@
       return c.urls.length > 0;
     });
     var playableCount = kept.length;
-    if (kept.length > MAX_CHANNELS) {
-      // Keep the channels most likely to work: 24/7, not geo-blocked, with a logo.
-      var score = function (c) {
-        return (isGeo(c.head.title) ? 0 : 4) + (isPart(c.head.title) ? 0 : 2) + (c.logo ? 1 : 0);
-      };
-      var ranked = kept.map(function (c, index) {
-        return { c: c, s: score(c), i: index };
-      });
-      ranked.sort(function (a, b) {
-        return b.s - a.s || a.i - b.i;
-      });
-      var best = ranked.slice(0, MAX_CHANNELS).map(function (r) {
-        return r.c;
-      });
-      kept = kept.filter(function (c) {
-        return best.indexOf(c) !== -1;
-      });
-    }
     var rows = kept.map(function (c) {
       var title = c.head.title || "";
       var quality = title.match(/\((\d{3,4})[pi]\)/i);
@@ -131,6 +112,29 @@
       ];
     });
     return { c: rows, hidden: order.length - playableCount, playable: playableCount, kept: kept };
+  }
+
+  // A fresh M3U typically has only one URL per feed. Keep new URLs first,
+  // then the bundled order (including checked replacements and extra channels).
+  function mergeBundled(entries, bundled) {
+    var byId = Object.create(null);
+    var result = [];
+    bundled.forEach(function (row) {
+      if (row[0]) byId[row[0]] = row;
+    });
+    entries.forEach(function (entry) {
+      var row = byId[entry.id];
+      if (!row || row[6].indexOf(entry.url) === -1) result.push(entry);
+    });
+    bundled.forEach(function (row) {
+      if (!row[0]) return;
+      var title = row[1] + (row[4] ? " (" + row[4] + "p)" : "") +
+        (row[5] & 1 ? " [Geo-blocked]" : "") + (row[5] & 2 ? " [Not 24/7]" : "");
+      row[6].forEach(function (url) {
+        result.push({ id: row[0], title: title, group: row[3], logo: row[2], url: url });
+      });
+    });
+    return result;
   }
 
   /* Remote first, bundled copy as the fallback:
@@ -181,7 +185,7 @@
   }
 
   root.MowjLists = {
-    MAX_CHANNELS: MAX_CHANNELS,
+    mergeBundled: mergeBundled,
     parseM3u: parseM3u,
     playable: playable,
     baseId: baseId,
