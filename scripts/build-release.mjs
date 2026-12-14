@@ -51,7 +51,7 @@ await rm(`${release}/tv`, { recursive: true, force: true });
 await rm(`${release}/tv.zip`, { force: true });
 await cp(`${root}public/tv`, `${release}/tv`, {
   recursive: true,
-  filter: (source) => !source.endsWith(".DS_Store"),
+  filter: (source) => !source.endsWith(".DS_Store") && !/\/fonts\/digikala-.*\.woff2$/i.test(source),
 });
 await copyFile(`${root}LICENSE`, `${release}/tv/LICENSE`);
 await copyFile(`${root}THIRD_PARTY_NOTICES.md`, `${release}/tv/THIRD_PARTY_NOTICES.md`);

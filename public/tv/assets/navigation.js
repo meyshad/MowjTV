@@ -75,7 +75,7 @@ window.MowjNavigation = function (ctx, showTab) {
         btn.onclick = function () {
           if (!channel) {open(i); return;}
           var k = list.indexOfId(channel.id);
-          if (k >= 0) {list.reset(k); list.activate(k);}
+          if (k >= 0) {list.select(k); list.activate(k);}
           else if (state.current && state.current.id === channel.id && player.isActive()) fullscreen.enter();
           else player.play(channel);
         };
@@ -105,24 +105,32 @@ window.MowjNavigation = function (ctx, showTab) {
       $("quickSave").focus();
     }
 
+    var searchTimer;
     function showResults() {
+      clearTimeout(searchTimer);
       var q = normalize(input.value).replace(/\s/g,"");
       var seen = Object.create(null);
       var options = [state.current, ctx.preview()].concat(prefs.favorites, ctx.history(), defaults, state.view.slice(0,12));
-      if (q) options = options.concat(all || seeds);
+      if (q) loadSearch();
       results.textContent = "";
       results.scrollTop = 0;
       var matches = [], exact = [];
-      options.forEach(function (c) {
+      function match(c) {
         if (!c || seen[c.id]) return;
-        seen[c.id] = true;
-        var title = normalize(displayName(c)).replace(/\s/g,"");
-        var name = normalize(c.name).replace(/\s/g,"");
         var alias = c.base === "GZT.tr" ? "جیزدتی" : "";
-        if (q && title.indexOf(q)<0 && name.indexOf(q)<0 && alias.indexOf(q)<0) return;
-        if (q && (q === title || q === name || q === alias)) exact.push(c);
+        if (q) {
+          if (!c.quickName) {
+            c.quickName = normalize(c.name).replace(/\s/g,"");
+            c.quickTitle = displayName(c) === c.name ? c.quickName : normalize(displayName(c)).replace(/\s/g,"");
+          }
+          if (c.quickTitle.indexOf(q)<0 && c.quickName.indexOf(q)<0 && alias.indexOf(q)<0) return;
+        }
+        seen[c.id] = true;
+        if (q && (q === c.quickTitle || q === c.quickName || q === alias)) exact.push(c);
         else matches.push(c);
-      });
+      }
+      options.forEach(match);
+      if (q) (all || seeds).forEach(match);
       var found = exact.concat(matches);
       function addPage(offset) {
         found.slice(offset,offset+24).forEach(function (c) {
@@ -168,16 +176,26 @@ window.MowjNavigation = function (ctx, showTab) {
       draft = items.slice();
       setHidden(dialog, false);
       layers.open("quick", function () {
+        clearTimeout(searchTimer);
+        all = null;
+        results.textContent = "";
         setHidden(dialog,true);
         $("editQuick").focus();
       });
+      failed = false;
       selectSlot(i);
       slots.children[i].focus();
-      if (all || loading) return;
+    }
+
+    function loadSearch() {
+      if (all || loading || failed) return;
+      if (state.cat.key === "all" && state.channels.length) {
+        all = state.channels;
+        return;
+      }
       loading = true;
-      failed = false;
       loadLocal(categoryByKey("all"), null, false).then(function (value) {
-        all = parseList(value.data, true);
+        if (layers.top() === "quick") all = parseList(value.data, true);
       }).catch(function () {failed = true;}).then(function () {
         loading = false;
         if (layers.top() === "quick" && !results.contains(document.activeElement)) showResults();
@@ -206,6 +224,7 @@ window.MowjNavigation = function (ctx, showTab) {
         event.preventDefault();
       } else if (inInput && (direction === "down" || isEnter(event))) {
         event.preventDefault();
+        showResults();
         ($("quickResults").querySelector("button") || $("quickSave")).focus();
       } else if (inInput && (direction === "left" || direction === "right")) {
         return;
@@ -220,7 +239,10 @@ window.MowjNavigation = function (ctx, showTab) {
       }
       return;
     });
-    input.oninput = showResults;
+    input.oninput = function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(showResults, 120);
+    };
     render();
   }
 
@@ -330,7 +352,10 @@ window.MowjNavigation = function (ctx, showTab) {
     });
   }
 
+  var lastPreview;
   window.MowjNavigation.showPreview = function (c) {
+    if (c && c !== lastPreview) $("previewName").classList.toggle("alternate");
+    lastPreview = c;
     $("previewName").textContent = c ? displayName(c) : "موج";
     $("previewMeta").textContent = c ? ["شبکه " + fa(c.num), c.group, c.quality ? fa(c.quality) + "p" : ""].filter(Boolean).join("   ·   ") : "تلویزیون زنده";
     setHidden($("tune").parentNode,!c);

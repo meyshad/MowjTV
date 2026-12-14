@@ -49,7 +49,9 @@ test("ships a self-hosted TV folder", async () => {
 
   // Page structure
   assert.match(html, /<html lang="fa" dir="rtl">/i);
-  assert.match(html, /<script defer src="\.\/assets\/vendor\/hls\.min\.js\?v=1\.6\.16"><\/script>/);
+  assert.doesNotMatch(html, /<script[^>]+hls\.min\.js/);
+  assert.match(script, /HLS_URL = "assets\/vendor\/hls\.min\.js\?v=1\.6\.16"/);
+  assert.match(script, /script\.src = HLS_URL \+/);
   for (const id of [
     "countriesTab", "countryQuery", "recentTab", "favTab", "editQuick", "quickSave", "quickResults", "tiles",
     "cats", "search", "list", "player", "video", "status", "retryBtn", "skipBtn", "osd", "numpad",
@@ -526,10 +528,107 @@ test("country picker and shortcuts match the packaged feeds", async () => {
   assert.equal(catalog.shortcuts.length, 6);
   const html = await asset("index.html");
   assert.ok(html.indexOf('id="scanBtn"') < html.indexOf('id="infoBtn"'));
-  assert.doesNotMatch(html, /demo|offline\.js|digikala-variable/i);
+  assert.doesNotMatch(html, /demo|offline\.js/i);
+  const setupFont = html.match(/<script>([^]*?)<\/script>/)[1];
+  for (const hostname of ["m-web.ir", "www.m-web.ir", "127.0.0.1", "example.org", "m-web.ir.example.org"]) {
+    const classes = [], links = [];
+    runInNewContext(setupFont, { location: { hostname }, document: {
+      documentElement: { classList: { add: name => classes.push(name) } },
+      createElement: () => ({}), head: { appendChild: link => links.push(link) },
+    } });
+    const enabled = ["m-web.ir", "www.m-web.ir", "127.0.0.1"].includes(hostname);
+    assert.deepEqual(classes, enabled ? ["site-font"] : []);
+    assert.deepEqual(links.map(link => link.href), enabled ? ["assets/fonts/digikala-variable-v2.200.woff2"] : []);
+  }
+  assert.ok(!(await readdir(new URL("../release/tv/assets/fonts/", import.meta.url))).some(name => /^digikala-/i.test(name)));
+  assert.match(await asset("assets/emerald.css"), /src:url\("fonts\/digikala-variable-v2\.200\.woff2"\)/);
   const nav = await asset("assets/navigation.js");
   assert.doesNotMatch(nav, /=>|\?\.|\?\?|`|^\s*(?:let|const)\s/m);
   assert.match(nav, /mowj-tv-quick-v1/);
   assert.ok(Buffer.byteLength(nav) < 20000);
   assert.match(await asset("assets/emerald.css"), /\.row:focus/);
+});
+
+test("uses a ready bundled list while a slow online update only warms the cache", async (t) => {
+  const { loadWithFallback } = await loadLists();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let finish;
+  const updates = [];
+  const { job, calls } = fallbackJob(t, {
+    remote: () => new Promise(resolve => { finish = resolve; }),
+    onFresh: value => updates.push(value),
+  });
+  const result = await loadWithFallback(job);
+  assert.deepEqual(plain(result), { source: "local", value: "bundled list" });
+  assert.equal(calls.cancelled, 0);
+  finish("fresh");
+  await Promise.resolve();
+  t.mock.timers.tick(5000);
+  assert.deepEqual(updates, ["fresh"]);
+  assert.equal(calls.local, 1);
+  assert.equal(calls.marked, 0);
+  const slow = fallbackJob(t, { remote: () => new Promise(() => {}), onFresh: assert.fail });
+  assert.equal((await loadWithFallback(slow.job)).source, "local");
+  t.mock.timers.tick(4500);
+  assert.equal(slow.calls.cancelled, 1);
+  assert.equal(slow.calls.local, 1);
+  const missing = fallbackJob(t, { local: () => Promise.reject(new Error("offline")), onFresh: assert.fail });
+  assert.equal((await loadWithFallback(missing.job)).source, "remote");
+});
+
+test("reuses country rows without dropping or duplicating channels", async () => {
+  const { byCountry } = await loadLists();
+  const rows = JSON.parse(await readFile(new URL("../public/tv/data/all.json", import.meta.url))).c;
+  const groups = byCountry(rows);
+  assert.equal(Object.values(groups).flat().length, rows.length);
+  for (const [code, group] of Object.entries(groups)) {
+    assert.ok(group.every(row => row[0].split("@")[0].toUpperCase().endsWith("." + code)));
+  }
+  assert.equal(new Set(Object.values(groups).flat()).size, rows.length);
+});
+
+test("startup can be skipped, respects reduced motion and has a bounded asset budget", async () => {
+  const root = new URL("../public/tv/", import.meta.url);
+  const html = await readFile(new URL("index.html", root), "utf8");
+  const css = await readFile(new URL("assets/emerald.css", root), "utf8");
+  assert.match(css, /prefers-reduced-motion:reduce[^]*?#intro\{display:none/);
+  const code = html.match(/id="intro"[^]*?<script>([^]*?)<\/script>/)[1];
+  assert.doesNotMatch(code, /=>|\?\.|\?\?|^\s*(?:let|const)\s/m);
+  for (const reduced of [true, false]) {
+    const handlers = new Map();
+    const intro = { parentNode: { removeChild() { intro.parentNode = null; } }, addEventListener() {} };
+    const document = {
+      getElementById: () => intro,
+      addEventListener: (key, fn) => handlers.set(key, fn),
+      removeEventListener: key => handlers.delete(key),
+    };
+    runInNewContext(code, { window: { matchMedia: () => ({ matches: reduced }) }, document, setTimeout, clearTimeout });
+    if (!reduced) handlers.get("keydown")({ type: "keydown" });
+    assert.equal(intro.parentNode, null);
+    assert.equal(handlers.size, 0);
+  }
+  const sources = [...html.matchAll(/<(?:script|link) [^>]*(?:src|href)="([^"?]+)/g)].map(m => m[1]);
+  const files = ["index.html", "assets/ocean.jpg", "assets/wave.svg", ...sources];
+  const sizes = await Promise.all(files.map(file => stat(new URL(file, root))));
+  assert.ok(sizes.reduce((n, file) => n + file.size, 0) < 450000);
+});
+
+test("a failed HLS request retries once and shares the player with concurrent requests", async () => {
+  const script = await readFile(new URL("../public/tv/assets/app.js", import.meta.url), "utf8");
+  const scripts = [];
+  const sandbox = {
+    HLS_URL: "hls.js", window: {}, setTimeout, clearTimeout,
+    document: { createElement: () => ({}), head: { appendChild: el => scripts.push(el) } },
+  };
+  runInNewContext(script.slice(script.indexOf("  var hlsWaiters"), script.indexOf("  var ui =")), sandbox);
+  const ready = [];
+  sandbox.hlsReady(hls => ready.push(hls));
+  sandbox.hlsReady(hls => ready.push(hls));
+  assert.equal(scripts.length, 1);
+  scripts[0].onerror();
+  assert.equal(scripts.length, 2);
+  assert.notEqual(scripts[0], scripts[1]);
+  sandbox.window.Hls = "player";
+  scripts[1].onload();
+  assert.deepEqual(ready, ["player", "player"]);
 });

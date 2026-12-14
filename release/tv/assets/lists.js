@@ -137,7 +137,21 @@
     return result;
   }
 
-  /* Remote first, bundled copy as the fallback:
+  function byCountry(rows) {
+    var groups = Object.create(null);
+    rows.forEach(function (row) {
+      var match = /\.([a-z]{2})(?:@|$)/i.exec(row[0]);
+      if (!match) return;
+      var code = match[1].toUpperCase();
+      if (!groups[code]) groups[code] = [];
+      groups[code].push(row);
+    });
+    return groups;
+  }
+
+  /* With onFresh, show the bundled list immediately and cache the remote
+   * result for the next visit. Never move the cursor after the user starts.
+   * Otherwise, remote first, bundled copy as the fallback:
    * - a remote that failed recently (memory) is skipped without waiting;
    * - the remote gets one try of timeoutMs, then the local copy is used;
    * - only when both fail does the promise reject.
@@ -162,6 +176,13 @@
 
     return new Promise(function (resolve, reject) {
       var done = false;
+      var shown = false;
+      var early = options.onFresh && local();
+      if (early) early.then(function (result) {
+        if (done || result.value.stale) return;
+        shown = true;
+        resolve(result);
+      }, function () { /* The online source may still succeed. */ });
       var timer = setTimer(function () {
         if (options.cancelRemote) options.cancelRemote(); // stop the slow download, it is not needed any more
         fallback();
@@ -172,19 +193,21 @@
         done = true;
         clearTimer(timer);
         options.markUnreachable();
-        local().then(resolve, reject);
+        if (!shown) (early || local()).then(resolve, reject);
       }
 
       options.remote().then(function (value) {
         if (done) return;
         done = true;
         clearTimer(timer);
-        resolve({ source: "remote", value: value });
+        if (shown) options.onFresh(value);
+        else resolve({ source: "remote", value: value });
       }, fallback);
     });
   }
 
   root.MowjLists = {
+    byCountry: byCountry,
     mergeBundled: mergeBundled,
     parseM3u: parseM3u,
     playable: playable,

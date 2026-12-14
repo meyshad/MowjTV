@@ -4,17 +4,13 @@
 (function () {
   "use strict";
 
-  /* ---------------- *
-   * Configuration
-   * ---------------- */
+  // Configuration
 
   /* Channel lists ship with the app (data/, built by scripts/build-data.mjs
    * from IPTV-ORG), so everything but the video streams comes from this host. */
   var DATA = "data/";
 
-  /* Small categories are read online first (fresher), from the same IPTV-ORG
-   * playlists the data build uses; when that host does not answer quickly,
-   * the copy bundled with the site is used. Big lists are always local. */
+  // Refresh small categories from IPTV-ORG in the background.
   var REMOTE_BASE = "https://iptv-org.github.io/iptv/";
   var REMOTE_SOURCES = {
     fas: ["languages/fas", "countries/af", "countries/tj"],
@@ -102,13 +98,11 @@
   var STALL_RECONNECT_MS = 25000;
   var AUTO_MAX_HEIGHT = 480;
   var AUTO_FULLSCREEN_MS = 30000;            // playing and no input for this long: go fullscreen
-  var HLS_RETRY_URL = "assets/vendor/hls.min.js?retry=1"; // same file, in case the first load failed
+  var HLS_URL = "assets/vendor/hls.min.js?v=1.6.16";
   var XLINK = "http://www.w3.org/1999/xlink";
   var SVG_NS = "http://www.w3.org/2000/svg";
 
-  /* ---------------- *
-   * Small helpers
-   * ---------------- */
+  // Small helpers
 
   function $(id) {
     return document.getElementById(id);
@@ -188,9 +182,7 @@
     }, ms || 3000);
   }
 
-  /* ---------------- *
-   * Preferences (with migration from the first release)
-   * ---------------- */
+  // Preferences (with migration from the first release)
 
   var prefs = (function () {
     var p = readJson(PREFS_KEY, null);
@@ -319,21 +311,14 @@
     if (state.cat.key === "fas") channels = channels.slice().sort(function (a,b) {
       return (priority[a.base] || 999) - (priority[b.base] || 999);
     });
-    var ranked = channels.map(function (channel, index) {
-      return { c: channel, r: rankOf(channel.id), i: index };
-    });
-    ranked.sort(function (a, b) {
-      return a.r - b.r || a.i - b.i;
-    });
-    return ranked.map(function (item, index) {
-      item.c.num = index + 1;
-      return item.c;
-    });
+    var groups = [[], [], []];
+    channels.forEach(function (c) { groups[rankOf(c.id)].push(c); });
+    var sorted = groups[0].concat(groups[1], groups[2]);
+    sorted.forEach(function (c, index) { c.num = index + 1; });
+    return sorted;
   }
 
-  /* ---------------- *
-   * Playlist cache (IndexedDB, falling back to localStorage for small lists)
-   * ---------------- */
+  // Playlist cache (IndexedDB, falling back to localStorage for small lists)
 
   var dbPromise = null;
   function openDb() {
@@ -468,9 +453,7 @@
     return DATA + cat.key + ".json" + (index ? "?v=" + encodeURIComponent(index.v) : "");
   }
 
-  /* ---------------- *
-   * Channel lists (JSON built by scripts/build-data.mjs)
-   * ---------------- */
+  // Channel lists (JSON built by scripts/build-data.mjs)
 
   // "?strict=1" lets a local http:// preview behave like the HTTPS site.
   var pageIsHttps = location.protocol === "https:" || /[?&]strict=1/.test(location.search);
@@ -534,9 +517,7 @@
     return channels;
   }
 
-  /* ---------------- *
-   * App state
-   * ---------------- */
+  // App state
 
   var state = {
     cat: null,
@@ -579,9 +560,7 @@
     };
   }
 
-  /* ---------------- *
-   * Virtualised channel list
-   * ---------------- */
+  // Virtualised channel list
 
   var list = (function () {
     var el = $("list");
@@ -713,7 +692,6 @@
     }
 
     function render() {
-      layout();
       var total = state.view.length;
       page = Math.max(0, Math.min(page, pageCount() - 1));
       var first = page * perPage;
@@ -747,12 +725,17 @@
       render();
     }
 
-    function focus(index) {
-      if (!state.view.length) return false;
+    function select(index) {
       focusIndex = Math.max(0, Math.min(index, state.view.length - 1));
-      layout();
+      if (rowHeight && rows[focusIndex]) return;
+      if (!rowHeight) layout();
       page = Math.floor(focusIndex / perPage);
       render();
+    }
+
+    function focus(index) {
+      if (!state.view.length) return false;
+      select(index);
       var row = rows[focusIndex];
       if (row) {
         try {
@@ -766,16 +749,18 @@
 
     // Turn the page; the cursor keeps its slot when it was in the list.
     function turnPage(delta) {
-      layout();
+      if (!rowHeight) layout();
       var target = page + delta;
       if (target < 0 || target >= pageCount()) return false;
       var slot = Math.max(0, focusIndex - page * perPage);
       var inList = el.contains(document.activeElement);
       page = target;
       focusIndex = Math.min(state.view.length - 1, page * perPage + slot);
-      preview(state.view[focusIndex]);
       if (inList) focus(focusIndex);
-      else render();
+      else {
+        preview(state.view[focusIndex]);
+        render();
+      }
       return true;
     }
 
@@ -853,6 +838,12 @@
     return {
       el: el,
       reset: reset,
+      select: select,
+      markPreview: function (channel) {
+        var old = el.querySelector(".previewed");
+        if (old) old.classList.remove("previewed");
+        if (channel && rows[focusIndex]) rows[focusIndex].classList.add("previewed");
+      },
       focus: focus,
       focusCurrent: function () {
         return focus(focusIndex);
@@ -1135,9 +1126,7 @@
     updateFoot(null);
   }
 
-  /* ---------------- *
-   * Player
-   * ---------------- */
+  // Player
 
   var video = $("video");
 
@@ -1285,6 +1274,10 @@
         startNative(source, token);
         return;
       }
+      if (!window.MediaSource && !window.ManagedMediaSource && !window.WebKitMediaSource && canPlayNative()) {
+        startNative(source, token);
+        return;
+      }
       hlsReady(function (Hls) {
         if (token !== P.token) return;
         if (Hls && Hls.isSupported()) startHls(Hls, source, token);
@@ -1298,6 +1291,7 @@
     }
 
     function hlsConfig() {
+      var lean = navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2;
       var manifestRetries = P.si + 1 < P.sources.length ? 0 : 1;
       var retry = function (n, delay, max) {
         return { maxNumRetry: n, retryDelayMs: delay, maxRetryDelayMs: max, backoff: "exponential" };
@@ -1312,10 +1306,10 @@
         abrEwmaDefaultEstimate: 500000,   // assume a slow link until measured
         abrBandWidthFactor: 0.8,
         abrBandWidthUpFactor: 0.6,        // climb quality cautiously
-        maxBufferLength: 30,
-        maxMaxBufferLength: 40,
-        maxBufferSize: 30 * 1000 * 1000,
-        backBufferLength: 10,
+        maxBufferLength: lean ? 20 : 30,
+        maxMaxBufferLength: lean ? 26 : 40,
+        maxBufferSize: (lean ? 16 : 30) * 1000 * 1000,
+        backBufferLength: lean ? 4 : 10,
         liveSyncDurationCount: 4,         // a little further from the live edge = fewer stalls
         liveMaxLatencyDurationCount: 12,
         maxLiveSyncPlaybackRate: 1,
@@ -1820,23 +1814,28 @@
     function flush() {
       if (settled) return;
       settled = true;
+      clearTimeout(timeout);
       var waiters = hlsWaiters;
       hlsWaiters = null;
       waiters.forEach(function (fn) {
         fn(window.Hls || null);
       });
     }
-    var script = document.createElement("script");
-    script.src = HLS_RETRY_URL;
-    script.onload = flush;
-    script.onerror = flush;
-    setTimeout(flush, 15000);
-    document.head.appendChild(script);
+    function request(retry) {
+      var script = document.createElement("script");
+      script.src = HLS_URL + (retry ? "&retry=1" : "");
+      script.onload = flush;
+      script.onerror = function () {
+        if (settled || retry) flush();
+        else request(true);
+      };
+      document.head.appendChild(script);
+    }
+    var timeout = setTimeout(flush, 15000);
+    request(false);
   }
 
-  /* ---------------- *
-   * UI pieces: now playing, quality, OSD, fullscreen, menus
-   * ---------------- */
+  // UI pieces: now playing, quality, OSD, fullscreen, menus
 
   var ui = (function () {
     var qualityInfo = null;
@@ -2312,9 +2311,7 @@
     updateSleepLabel();
   }
 
-  /* ---------------- *
-   * Volume
-   * ---------------- */
+  // Volume
 
   function syncVolume() {
     var muted = video.muted || video.volume === 0;
@@ -2345,9 +2342,7 @@
     syncVolume();
   }
 
-  /* ---------------- *
-   * Categories, search and loading
-   * ---------------- */
+  // Categories, search and loading
 
   /* ---------------- *
    * Category sidebar: headings with their categories, paged like the
@@ -2505,8 +2500,15 @@
     function render() {
       var focused = document.activeElement;
       var focusKey = focused && nav.contains(focused) ? focused.getAttribute("data-cat") : "";
-      buildEntries();
-      paginate();
+      if (!entries.length) buildEntries();
+      if (!heights || !stacked()) paginate();
+      else if (pageOfEntry(entryOfCat(focusKey || state.cat.key)) === page) {
+        var items = box.querySelectorAll("[data-cat]");
+        for (var i = 0; i < items.length; i += 1) {
+          items[i].classList.toggle("is-active", items[i].getAttribute("data-cat") === state.cat.key);
+        }
+        return;
+      }
       var at = entryOfCat(focusKey || (state.cat ? state.cat.key : ""));
       page = at >= 0 ? pageOfEntry(at) : Math.min(page, pages.length - 1);
       draw();
@@ -2631,10 +2633,12 @@
     var query = normalize(state.query).replace(/\s/g,"");
     state.view = query
       ? state.channels.filter(function (channel) {
-          return normalize(displayName(channel) + " " + channel.name + " " + channel.group + " " + channel.id).replace(/\s/g,"").indexOf(query) !== -1 ||
-            String(channel.num) === query;
+          if (!channel.searchKey) {
+            channel.searchKey = normalize(displayName(channel) + channel.name + channel.group + channel.id).replace(/\s/g,"");
+          }
+          return channel.searchKey.indexOf(query) !== -1 || String(channel.num) === query;
         })
-      : state.channels.slice();
+      : state.channels;
     $("count").textContent = fa(state.view.length);
     setHidden($("scanBtn"), !state.channels.length);
     if (!state.view.length) {
@@ -2655,11 +2659,10 @@
     setHidden(list.el, false);
     var index = 0;
     var target = state.current ? state.current.id : prefs.lastId;
-    var found = list.indexOfId(target);
-    if (found >= 0 && !query) index = found;
+    if (!query && target) index = Math.max(0, list.indexOfId(target));
     list.reset(index);
-    preview(state.view[index]);
     if (keepFocus) list.focus(index);
+    else preview(state.view[index]);
   }
 
   function adoptPendingFavorites(channels) {
@@ -2695,6 +2698,7 @@
     updateFoot(savedAt);
   }
 
+  var countryRows;
   function loadCategory(key, forceRefresh) {
     scan.stop();
     probe.cancelDwell();
@@ -2738,6 +2742,12 @@
       setChannels(parseList(JSON.parse(text)), refocus, savedAt);
     }
 
+    if (!forceRefresh && cat.country && countryRows) {
+      state.source = "local";
+      setChannels(parseList({c:countryRows[cat.country] || []}), focusInList, now());
+      return Promise.resolve();
+    }
+    countryRows = null;
     return cacheGet(CACHE_PREFIX + source.key).then(function (stored) {
       if (token !== state.loadToken) return null;
       var cached = stored && stored.text ? stored : null;
@@ -2765,6 +2775,9 @@
           return loadRemote(cat, request, local().catch(function () { return null; }));
         } : null,
         local: local,
+        onFresh: function (value) {
+          if (state.loadToken === token) cachePut(CACHE_PREFIX + source.key, value.text, "remote");
+        },
         isUnreachable: function () {
           return remoteDown();
         },
@@ -2788,12 +2801,10 @@
         if (value.fromCache && value.stale) toast("فهرست تازه باز نشد. نسخه ذخیره شده نمایش داده می شود.");
         var data = value.data;
         if (cat.country) {
-          var suffix = "." + cat.country.toLowerCase();
-          data = {hidden:0, c:data.c.filter(function (row) {
-            return row[0].split("@")[0].slice(-3).toLowerCase() === suffix;
-          })};
+          countryRows = window.MowjLists.byCountry(data.c);
+          data = {c:countryRows[cat.country] || []};
         }
-        setChannels(parseList(data), list.hasFocus() || focusInList, value.savedAt || now());
+        setChannels(parseList(data), list.hasFocus() || (focusInList && document.activeElement === document.body), value.savedAt || now());
       }).catch(function (error) {
         if (token !== state.loadToken) return;
         var url = error.url || listUrl(source, null);
@@ -2933,9 +2944,7 @@
     }
   }
 
-  /* ---------------- *
-   * Channel switching and number entry
-   * ---------------- */
+  // Channel switching and number entry
 
   function switchChannel(delta) {
     if (!state.view.length) return;
@@ -2948,13 +2957,8 @@
     }
     var channel = state.view[next];
     player.play(channel);
-    if (fullscreen.active) {
-      list.reset(next);
-    } else if (list.hasFocus()) {
-      list.focus(next);
-    } else {
-      list.reset(next);
-    }
+    if (!fullscreen.active && list.hasFocus()) list.focus(next);
+    else list.select(next);
   }
 
   var numpad = (function () {
@@ -3004,9 +3008,7 @@
     };
   })();
 
-  /* ---------------- *
-   * Spatial navigation for the D-pad
-   * ---------------- */
+  // Spatial navigation for the D-pad
 
   function navScope() {
     var top = layers.top();
@@ -3078,9 +3080,7 @@
     return true;
   }
 
-  /* ---------------- *
-   * Keyboard / remote
-   * ---------------- */
+  // Keyboard / remote
 
   var KEY = {
     back: [8, 27, 461, 10009],
@@ -3322,9 +3322,7 @@
     }
   }
 
-  /* ---------------- *
-   * Wiring
-   * ---------------- */
+  // Wiring
 
   var previewChannel = null;
   var recent = readJson("mowj-tv-recent", []);
@@ -3335,8 +3333,8 @@
   function displayName(c) {return names[c.base] || c.name;}
   function preview(c) {
     if (state.current) return;
+    if (previewChannel !== c) list.markPreview(c);
     previewChannel = c;
-    list.refreshAll();
     window.MowjNavigation.showPreview(c);
   }
   function bind() {
@@ -3393,7 +3391,7 @@
       searchTimer = setTimeout(function () {
         state.query = search.value;
         applyView(false);
-      }, 220);
+      }, 130);
     });
     search.addEventListener("focus", function () {
       search.parentNode.classList.add("is-focus");

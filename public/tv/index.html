@@ -10,17 +10,79 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="apple-touch-icon" href="assets/touch-icon.png" />
     <title>موج — تلویزیون زنده</title>
+    <script>
+      // The licensed webfont is installed separately on Mowj and its local preview.
+      (function () {
+        if (!/^(?:(?:www\.)?m-web\.ir|localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+        document.documentElement.classList.add("site-font");
+        var font = document.createElement("link");
+        font.rel = "preload";
+        font.as = "font";
+        font.type = "font/woff2";
+        font.crossOrigin = "anonymous";
+        font.href = "assets/fonts/digikala-variable-v2.200.woff2";
+        document.head.appendChild(font);
+      })();
+    </script>
     <link rel="stylesheet" href="./assets/app.css?v=20261119" />
-    <script defer src="./assets/vendor/hls.min.js?v=1.6.16"></script>
-    <script defer src="./assets/lists.js?v=20261212"></script>
+    <script defer src="./assets/lists.js?v=2026121404"></script>
 
-    <link rel="stylesheet" href="assets/emerald.css?v=2026121401">
+    <link rel="stylesheet" href="assets/emerald.css?v=2026121404">
     <script defer src="data/navigation.js?v=2026121401"></script>
-    <script defer src="assets/navigation.js?v=2026121401"></script>
+    <script defer src="assets/navigation.js?v=2026121404"></script>
     <script defer src="./assets/idle.js?v=20261119"></script>
-    <script defer src="./assets/app.js?v=2026121401"></script>
+    <script defer src="./assets/app.js?v=2026121404"></script>
   </head>
   <body>
+    <div id="intro" aria-hidden="true">
+      <svg class="tide" viewBox="0 0 1200 260" preserveAspectRatio="none" focusable="false">
+        <defs>
+          <linearGradient id="foam">
+            <stop stop-color="#269771" stop-opacity="0"/>
+            <stop offset=".25" stop-color="#83ebbc" stop-opacity=".65"/>
+            <stop offset=".44" stop-color="#269771" stop-opacity="0"/>
+            <stop offset=".56" stop-color="#269771" stop-opacity="0"/>
+            <stop offset=".75" stop-color="#83ebbc" stop-opacity=".65"/>
+            <stop offset="1" stop-color="#269771" stop-opacity="0"/>
+          </linearGradient>
+          <path id="swell" d="M0 166C240 166 294 24 447 124S660 191 779 120 1020 87 1200 141"/>
+        </defs>
+        <g fill="none" stroke="url(#foam)" stroke-width="1">
+          <use xlink:href="#swell"/>
+          <use xlink:href="#swell" transform="translate(-16 23) scale(1.02 .86)" opacity=".72"/>
+          <use xlink:href="#swell" transform="translate(-32 46) scale(1.04 .72)" opacity=".5"/>
+          <use xlink:href="#swell" transform="translate(-48 69) scale(1.06 .58)" opacity=".32"/>
+          <use xlink:href="#swell" transform="translate(-64 92) scale(1.08 .44)" opacity=".18"/>
+        </g>
+      </svg>
+      <div class="signature">
+        <svg viewBox="0 0 64 54" focusable="false">
+          <defs><linearGradient id="jade" x2=".88" y2="1"><stop stop-color="#c5f2d9"/><stop offset="1" stop-color="#309771"/></linearGradient></defs>
+          <circle class="sun" fill="#bef5d9" cx="45" cy="12" r="7"/>
+          <path class="crest" fill="url(#jade)" d="M1 34C17 34 14 9 30 9c12 0 14 24 33 12C47 44 38 18 29 18 20 18 18 43 1 34Z"/>
+          <path class="wake" fill="url(#jade)" d="M4 42c17 3 19-25 34-13 9 7 15 9 24 4-15 22-25-3-33 4-7 6-14 15-25 5Z"/>
+        </svg>
+        <strong>موج</strong>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var intro = document.getElementById("intro");
+        var events = ["keydown", "mousedown", "touchstart", "click", "wheel"];
+        var timer = setTimeout(finish, 2300);
+        function finish(event) {
+          if (event && event.type === "animationend" && event.target !== intro) return;
+          clearTimeout(timer);
+          events.forEach(function (name) { document.removeEventListener(name, finish, true); });
+          if (intro.parentNode) intro.parentNode.removeChild(intro);
+        }
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+        else {
+          events.forEach(function (name) { document.addEventListener(name, finish, true); });
+          intro.addEventListener("animationend", finish);
+        }
+      })();
+    </script>
     <svg class="sprite" aria-hidden="true" focusable="false">
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" /></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" /></symbol>

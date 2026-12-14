@@ -40,3 +40,7 @@ next-env.d.ts
 /.wrangler/
 /outputs/
 /work/
+
+# Site-only licensed font, provisioned separately on the Mowj host
+/public/tv/assets/fonts/digikala-*.woff2
+/release/tv/assets/fonts/digikala-*.woff2
