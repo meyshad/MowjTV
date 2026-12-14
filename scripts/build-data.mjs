@@ -21,6 +21,7 @@
  * usage: node scripts/build-data.mjs [--no-logos] [--force-logos]
  *   --no-logos: fetch no new logos (unused ones are still removed)
  */
+import { navigationScript } from "./navigation.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
@@ -268,7 +269,8 @@ async function main() {
   }
   const version = `${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${createHash("sha1")
     .update(JSON.stringify(bodies)).digest("hex").slice(0, 8)}`;
-  const written = new Set(["index.json"]);
+  await writeFile(new URL("navigation.js", DATA_DIR), navigationScript(bodies.all.c));
+  const written = new Set(["index.json", "navigation.js"]);
   for (const [key, body] of Object.entries(bodies)) {
     const json = JSON.stringify({ format: DATA_FORMAT, v: version, ...body });
     await writeFile(new URL(`${key}.json`, DATA_DIR), `${json}\n`);

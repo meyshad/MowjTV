@@ -8,8 +8,9 @@
 
 ## Features
 
-- A dark, glassy 10-foot interface: the focused item lifts, grows slightly and turns bright so it is easy to spot from the sofa
-- A short category sidebar that always fits on one screen, with simple icons: Persian first (with favorites), seven topics (news, sports, music, movies and series, kids, documentary and science, entertainment) and regions (Turkey, Middle East and the Arab world, Europe, Asia, the Americas, other regions, all channels); IPTV-ORG's many small categories are folded into these, and every matching channel stays searchable across pages
+- An emerald focus outline, a preview of the selected channel and full rows sized to fit the screen
+- Browse by country, topic or region. Search countries in Persian or English and change the selected country from the list header
+- Six editable shortcuts, favorites and the 30 most recently played channels are saved in the current browser
 - Playable-first lists: channels that played on this connection move to the top, and channels that usually fail here are dimmed, moved to the end and skipped by CH+/CH-
 - Built for TV browsers: nothing scrolls inside the page; the channel list turns whole pages with large buttons (or by walking past the last row), and every category is visible at once, so both the D-pad and a remote-controlled pointer work well
 - Hands-free fullscreen: after 30 seconds of playback with no key, pointer, click, wheel or touch, the channel goes fullscreen (never while a menu is open, paused or failed; leaving fullscreen starts a fresh 30 seconds)
@@ -56,7 +57,7 @@ npm run lint
 
 Channel lists come from [IPTV-ORG](https://github.com/iptv-org/iptv) and are bundled when the package is built; playback connects directly to each channel's stream host. This repository and the Mowj TV website do not store video files. Channel names, logos, and programming remain the property of their respective owners.
 
-Streams may fail because of CORS restrictions, regional limitations, DRM, unsupported codecs, insecure HTTP sources, or unavailable upstream servers. Favorites, availability results, settings, and playlist caches stay in the current browser's local storage. Online playlist refreshes and requests to stream hosts expose the viewer’s IP address and standard browser metadata to those services.
+Streams may fail because of CORS restrictions, regional limitations, DRM, unsupported codecs, insecure HTTP sources, or unavailable upstream servers. Shortcuts, viewing history, favorites, availability results, settings, and playlist caches stay in the current browser's local storage. Online playlist refreshes and requests to stream hosts expose the viewer’s IP address and standard browser metadata to those services.
 
 Mowj TV does not bypass DRM, payments, authentication, or access restrictions. Only watch streams you are authorized to access. The project is independent and is not affiliated with or endorsed by Samsung or IPTV-ORG. [PROXY.md](./PROXY.md) provides security guidance only; the project does not include a ready-to-use streaming proxy.
 

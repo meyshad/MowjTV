@@ -51,6 +51,7 @@ test("ships a self-hosted TV folder", async () => {
   assert.match(html, /<html lang="fa" dir="rtl">/i);
   assert.match(html, /<script defer src="\.\/assets\/vendor\/hls\.min\.js\?v=1\.6\.16"><\/script>/);
   for (const id of [
+    "countriesTab", "countryQuery", "recentTab", "favTab", "editQuick", "quickSave", "quickResults", "tiles",
     "cats", "search", "list", "player", "video", "status", "retryBtn", "skipBtn", "osd", "numpad",
     "playBtn", "prevBtn", "nextBtn", "muteBtn", "volUpBtn", "volDownBtn", "qualityBtn", "favBtn",
     "fullBtn", "qualityMenu", "helpModal", "sleepBtn", "clock", "scanBtn", "listFootText", "pager", "pagePrev", "pageNext", "pageInfo",
@@ -60,7 +61,7 @@ test("ships a self-hosted TV folder", async () => {
   assert.doesNotMatch(html, /<video[^>]+\scontrols(?:\s|>)/i);
   assert.doesNotMatch(html, /<video[^>]+\smuted/i);
   assert.match(script, /var defaultTitle = document\.title;/);
-  assert.match(script, /video\.addEventListener\("playing", function \(\) \{[^]*?document\.title = P\.channel\.name \|\| defaultTitle;/);
+  assert.match(script, /video\.addEventListener\("playing", function \(\) \{[^]*?document\.title = displayName\(P\.channel\) \|\| defaultTitle;/);
   assert.match(script, /function teardownMedia\(\) \{\s*document\.title = defaultTitle;/);
   assert.doesNotMatch(html, /bootstrap-icons/, "icons are inline, no extra requests");
 
@@ -72,7 +73,7 @@ test("ships a self-hosted TV folder", async () => {
   // Channel sources: bundled lists, read with relative URLs
   assert.match(script, /var DATA = "data\/";/);
   assert.doesNotMatch(script, /PROVINCIAL_NAMES|provincialOnly/, "the empty provincial list is gone");
-  const categoryKeys = [...script.matchAll(/\{ key: "(\w+)"/g)].map((m) => m[1]).filter((key) => key !== "fav");
+  const categoryKeys = [...script.matchAll(/\{ key: "(\w+)"/g)].map((m) => m[1]).filter((key) => key !== "fav" && key !== "recent");
   assert.ok(categoryKeys.length >= 12 && categoryKeys.length <= 16, "a short, tidy category list");
   assert.equal(categoryKeys[0], "fas", "Persian comes first");
   const buildScript = await readFile(new URL("../scripts/build-data.mjs", import.meta.url), "utf8");
@@ -82,7 +83,7 @@ test("ships a self-hosted TV folder", async () => {
   for (const key of categoryKeys) {
     await access(new URL(`../public/tv/data/${key}.json`, import.meta.url));
   }
-  assert.match(script, /CATEGORY_GROUPS = \{ persian: "فارسی", topic: "موضوع", region: "منطقه" \}/);
+  assert.match(script, /CATEGORY_GROUPS = \{ persian: "دسته بندی", topic: "موضوع", region: "منطقه" \}/);
   assert.match(script, /"GZT\.tr": \["https:\/\/gzttv-live\.lg\.mncdn\.com\/gzttv-live\/gzttv\/playlist\.m3u8"\]/);
   assert.match(script, /CORS_LOCKED_HOSTS = \["ncdn\.telewebion\.ir"\]/);
   assert.doesNotMatch(script, /api\/streams\.json/, "the 4 MB streams index must not be downloaded");
@@ -96,7 +97,7 @@ test("ships a self-hosted TV folder", async () => {
   assert.match(script, /DATA \+ "index\.json"/);
   assert.match(script, /cached\.v === index\.v/, "lists cached from another data version are not used");
   assert.match(script, /typeof fetch !== "function"\) return xhrText/);
-  assert.match(script, /"فهرست شبکه‌ها باز نشد"/);
+  assert.match(script, /"فهرست شبکه ها باز نشد"/);
   assert.match(script, /console\.warn\("\[mowj\] could not load " \+ url/);
   assert.doesNotMatch(script, /setInterval\([^)]*probe/i, "no periodic background probing");
   assert.match(script, /PROBE_DWELL_MS = 900/);
@@ -506,4 +507,29 @@ test("includes public repository documentation and licensing", async () => {
   assert.match(notices, /hls\.js 1\.6\.16/);
   assert.match(security, /Report a vulnerability/);
   assert.equal(JSON.parse(packageJson).license, "MIT");
+});
+
+test("country picker and shortcuts match the packaged feeds", async () => {
+  const { buildNavigation } = await import("../scripts/navigation.mjs");
+  const asset = file => readFile(new URL("../public/tv/" + file, import.meta.url), "utf8");
+  const rows = JSON.parse(await asset("data/all.json")).c;
+  const sandbox = { window: {} };
+  runInNewContext(await asset("data/navigation.js"), sandbox);
+  const catalog = JSON.parse(JSON.stringify(sandbox.window.MowjCatalog));
+  const generated = buildNavigation(rows);
+  const counts = data => Object.fromEntries(data.countries.map(c => [c.code, c.count]));
+  assert.deepEqual(counts(catalog), counts(generated));
+  assert.equal(catalog.countries.reduce((sum,c) => sum + c.count, 0), rows.length);
+  assert.equal(catalog.countries.find(c => c.code === "TR").count, rows.filter(r => /\.tr@/.test(r[0])).length);
+  assert.deepEqual(catalog.shortcuts, generated.shortcuts);
+  assert.equal(catalog.shortcuts[0][1], "GZT");
+  assert.equal(catalog.shortcuts.length, 6);
+  const html = await asset("index.html");
+  assert.ok(html.indexOf('id="scanBtn"') < html.indexOf('id="infoBtn"'));
+  assert.doesNotMatch(html, /demo|offline\.js|digikala-variable/i);
+  const nav = await asset("assets/navigation.js");
+  assert.doesNotMatch(nav, /=>|\?\.|\?\?|`|^\s*(?:let|const)\s/m);
+  assert.match(nav, /mowj-tv-quick-v1/);
+  assert.ok(Buffer.byteLength(nav) < 20000);
+  assert.match(await asset("assets/emerald.css"), /\.row:focus/);
 });

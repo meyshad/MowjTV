@@ -4,9 +4,9 @@
 (function () {
   "use strict";
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Configuration
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   /* Channel lists ship with the app (data/, built by scripts/build-data.mjs
    * from IPTV-ORG), so everything but the video streams comes from this host. */
@@ -31,12 +31,14 @@
 
   /* A short, tidy sidebar: Persian first, then seven topics and the regions.
    * The data build folds IPTV-ORG's many small categories into these. */
-  var CATEGORY_GROUPS = { persian: "فارسی", topic: "موضوع", region: "منطقه" };
+  var CATEGORY_GROUPS = { persian: "دسته بندی", topic: "موضوع", region: "منطقه" };
   var GROUP_ORDER = ["persian", "topic", "region"];
 
   var CATEGORIES = [
-    { key: "fav", group: "persian", title: "محبوب‌ها", icon: "star", favorites: true },
-    { key: "fas", group: "persian", title: "شبکه‌های فارسی", icon: "tv" },
+    { key: "fav", group: "persian", title: "محبوب ها", icon: "star", favorites: true },
+    { key: "fas", group: "persian", title: "شبکه های فارسی", icon: "tv" },
+    { key: "all", group: "persian", title: "همه شبکه ها", icon: "grid", timeout: 60000 },
+    { key: "recent", group: "persian", title: "تاریخچه پخش", recent: true },
     { key: "news", group: "topic", title: "خبری", icon: "news" },
     { key: "sports", group: "topic", title: "ورزشی", icon: "ball" },
     { key: "music", group: "topic", title: "موسیقی", icon: "music" },
@@ -50,7 +52,6 @@
     { key: "asia", group: "region", title: "آسیا", icon: "pin" },
     { key: "amer", group: "region", title: "آمریکا", icon: "pin" },
     { key: "other", group: "region", title: "سایر مناطق", icon: "globe" },
-    { key: "all", group: "region", title: "همهٔ شبکه‌ها", icon: "grid", timeout: 60000 },
   ];
 
   /* Upstream playlist URLs that have moved. Each replacement was taken from
@@ -105,9 +106,9 @@
   var XLINK = "http://www.w3.org/1999/xlink";
   var SVG_NS = "http://www.w3.org/2000/svg";
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Small helpers
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   function $(id) {
     return document.getElementById(id);
@@ -187,9 +188,9 @@
     }, ms || 3000);
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Preferences (with migration from the first release)
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var prefs = (function () {
     var p = readJson(PREFS_KEY, null);
@@ -225,10 +226,6 @@
     return p;
   })();
 
-  function savePrefs() {
-    writeJson(PREFS_KEY, prefs);
-  }
-
   function cleanupOldStorage() {
     try {
       var stale = [];
@@ -251,11 +248,15 @@
     }
   }
 
-  /* ------------------------------------------------------------------ *
+  function savePrefs() {
+    writeJson(PREFS_KEY, prefs);
+  }
+
+  /* ---------------- *
    * Channel status (results of real playback and of lazy probes)
    * code: 1 = works, 2 = broken (HTTP error), 3 = unreachable (maybe temporary)
    * Stored per device as [code, time, consecutive failures, last success].
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var statusMap = readJson(STATUS_KEY, {}) || {};
 
@@ -311,6 +312,13 @@
   /* Playable first, "usually fails here" last. Stable, so the playlist's own
    * order is kept inside each group. Numbers follow the order on screen. */
   function orderChannels(channels) {
+    if (state.cat.recent) {
+      channels.forEach(function (item, i) { item.num = i + 1; });
+      return channels;
+    }
+    if (state.cat.key === "fas") channels = channels.slice().sort(function (a,b) {
+      return (priority[a.base] || 999) - (priority[b.base] || 999);
+    });
     var ranked = channels.map(function (channel, index) {
       return { c: channel, r: rankOf(channel.id), i: index };
     });
@@ -323,9 +331,9 @@
     });
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Playlist cache (IndexedDB, falling back to localStorage for small lists)
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var dbPromise = null;
   function openDb() {
@@ -460,9 +468,9 @@
     return DATA + cat.key + ".json" + (index ? "?v=" + encodeURIComponent(index.v) : "");
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Channel lists (JSON built by scripts/build-data.mjs)
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   // "?strict=1" lets a local http:// preview behave like the HTTPS site.
   var pageIsHttps = location.protocol === "https:" || /[?&]strict=1/.test(location.search);
@@ -485,9 +493,9 @@
   }
 
   // Row layout: [id, name, logo file, group, height, flags (1 geo, 2 not 24/7), [urls]]
-  function parseList(data) {
+  function parseList(data, isolated) {
     if (!data || !Array.isArray(data.c)) throw new Error("bad list");
-    hiddenCount = Number(data.hidden) || 0;
+    if (!isolated) hiddenCount = Number(data.hidden) || 0;
     var channels = [];
     for (var i = 0; i < data.c.length; i += 1) {
       var row = data.c[i];
@@ -506,7 +514,7 @@
         }));
       }
       if (!sources.length) {
-        hiddenCount += 1;
+        if (!isolated) hiddenCount += 1;
         continue;
       }
       var flags = Number(row[5]) || 0;
@@ -526,9 +534,9 @@
     return channels;
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * App state
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var state = {
     cat: null,
@@ -542,6 +550,10 @@
   };
 
   function categoryByKey(key) {
+    if (typeof key === "string" && key.indexOf("country-") === 0) {
+      var match = (window.MowjCatalog || {countries:[]}).countries.find(function (c) {return c.code === key.slice(8);});
+      if (match) return {key:key, title:match.title, country:match.code};
+    }
     for (var i = 0; i < CATEGORIES.length; i += 1) {
       if (CATEGORIES[i].key === key) return CATEGORIES[i];
     }
@@ -567,14 +579,14 @@
     };
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Virtualised channel list
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var list = (function () {
     var el = $("list");
     var rows = Object.create(null); // index -> element
-    var rowHeight = 0;
+    var rowHeight = 0, minRow = 0, rowGap = 0;
     var focusIndex = 0;
 
     function measure() {
@@ -582,7 +594,8 @@
       probe.className = "row";
       probe.style.visibility = "hidden";
       el.appendChild(probe);
-      rowHeight = probe.offsetHeight || 50;
+      minRow = probe.getBoundingClientRect().height || 50;
+      rowGap = parseFloat(getComputedStyle(probe).marginTop) || 0;
       el.removeChild(probe);
     }
 
@@ -595,20 +608,21 @@
 
     function metaText(channel) {
       var code = getStatus(channel.id);
-      if (code === 2) return "فعلاً پخش نمی‌شود";
+      if (code === 2) return "فعلا پخش نمی شود";
       if (code === 3) return "پاسخ نداد · شاید موقت";
-      if (rankOf(channel.id) === 2) return "معمولاً روی این اینترنت پخش نمی‌شود";
+      if (rankOf(channel.id) === 2) return "معمولا روی این اینترنت پخش نمی شود";
       var parts = [];
       if (channel.group) parts.push(channel.group);
-      if (channel.sources.length > 1) parts.push(fa(Math.min(SOURCE_LIMIT, channel.sources.length)) + " منبع");
+
       if (channel.part) parts.push("پخش غیرمداوم");
-      if (channel.geo) parts.push("محدودیت منطقه‌ای");
+      if (channel.geo) parts.push("محدودیت منطقه ای");
       return parts.join(" · ");
     }
 
     function fillRow(row, channel) {
       row.className = "row " + statusClass(channel) +
         (state.current && state.current.id === channel.id ? " is-playing" : "");
+      row.classList.toggle("previewed", !state.current && previewChannel === channel);
       row.querySelector(".row-meta").textContent = metaText(channel);
       row.setAttribute("aria-selected", state.current && state.current.id === channel.id ? "true" : "false");
     }
@@ -631,7 +645,8 @@
       copy.className = "row-copy";
       var name = document.createElement("span");
       name.className = "row-name";
-      name.textContent = channel.name;
+      name.textContent = displayName(channel);
+      name.dir = "auto";
       var meta = document.createElement("span");
       meta.className = "row-meta";
       copy.appendChild(name);
@@ -639,7 +654,7 @@
       var tag = document.createElement("span");
       tag.className = "row-tag";
       tag.textContent = (isFavorite(channel.id) && state.cat && !state.cat.favorites ? "★ " : "") +
-        (channel.quality ? channel.quality + "p" : "");
+        (channel.quality ? fa(channel.quality) + "p" : "");
       var dot = document.createElement("span");
       dot.className = "dot";
 
@@ -649,7 +664,7 @@
       row.appendChild(tag);
       row.appendChild(dot);
       fillRow(row, channel);
-      row.setAttribute("aria-label", fa(channel.num) + " " + channel.name);
+      row.setAttribute("aria-label", fa(channel.num) + " " + displayName(channel));
       return row;
     }
 
@@ -666,8 +681,21 @@
 
     function layout() {
       if (!rowHeight) measure();
-      // Rows sit a little below the top edge (margin-top in the CSS); keep that much spare.
-      perPage = Math.max(1, Math.floor(((el.clientHeight || rowHeight * 8) - rowHeight * 0.2) / rowHeight));
+      // Reserve navigation only if the unpaged list cannot fit all the rows.
+      var height = el.getBoundingClientRect().height;
+      var stacked = !window.matchMedia || !window.matchMedia(MOBILE_QUERY).matches;
+      var full = height;
+      if (stacked && pagerEl.offsetHeight) {
+        full += pagerEl.getBoundingClientRect().height + parseFloat(getComputedStyle(pagerEl).marginTop);
+      }
+      var needsPager = state.view.length > Math.max(1, Math.floor((full-rowGap)/minRow));
+      if (needsPager === pagerEl.classList.contains("is-hidden")) {
+        setHidden(pagerEl,!needsPager);
+        height = el.getBoundingClientRect().height;
+      }
+      var usable = Math.max(1,height-rowGap);
+      perPage = Math.max(1, Math.floor(usable / minRow));
+      rowHeight = usable / perPage;
     }
 
     function pageCount() {
@@ -681,7 +709,7 @@
       pageNext.classList.toggle("is-off", page >= pages - 1);
       pagePrev.setAttribute("aria-disabled", page === 0 ? "true" : "false");
       pageNext.setAttribute("aria-disabled", page >= pages - 1 ? "true" : "false");
-      pageInfo.textContent = "صفحهٔ " + fa(page + 1) + " از " + fa(pages);
+      pageInfo.textContent = fa(page + 1) + " از " + fa(pages);
     }
 
     function render() {
@@ -703,6 +731,7 @@
           el.appendChild(rows[i]);
         }
         rows[i].style.top = (i - first) * rowHeight + "px";
+        rows[i].style.height = rowHeight + "px";
       }
       updatePager();
     }
@@ -744,6 +773,7 @@
       var inList = el.contains(document.activeElement);
       page = target;
       focusIndex = Math.min(state.view.length - 1, page * perPage + slot);
+      preview(state.view[focusIndex]);
       if (inList) focus(focusIndex);
       else render();
       return true;
@@ -784,6 +814,7 @@
       resizeTimer = setTimeout(function () {
         var hadFocus = el.contains(document.activeElement);
         rowHeight = 0;
+        if (el.classList.contains("is-hidden")) return;
         if (hadFocus) focus(focusIndex);
         else reset(focusIndex);
       }, 150);
@@ -801,6 +832,7 @@
       var row = event.target;
       if (!row.classList || !row.classList.contains("row")) return;
       focusIndex = Number(row.getAttribute("data-i"));
+      preview(state.view[focusIndex]);
       probe.schedule(state.view[focusIndex]);
     });
 
@@ -865,10 +897,10 @@
     container.appendChild(img);
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Lazy health probe: a single small manifest request, only for the
    * channel the user is resting on, never while playback is struggling.
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var probe = (function () {
     var dwellTimer = null;
@@ -967,11 +999,11 @@
     return api;
   })();
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * "Check this list": an opt-in pass over the channels with no recent
    * result, two small requests at a time, paused whenever playback needs
    * the bandwidth. The list is re-ordered once, at the end.
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var scan = (function () {
     var queue = [];
@@ -988,11 +1020,9 @@
 
     function label() {
       var btn = button();
-      if (active) {
-        btn.textContent = "توقف بررسی " + fa(checked) + "/" + fa(total);
-      } else {
-        btn.textContent = "بررسی شبکه‌ها";
-      }
+      $("scanLabel").textContent = active ? "توقف " + fa(Math.floor(100 * checked / total)) + "٪" : "بررسی";
+      btn.setAttribute("aria-label", active ? "توقف بررسی شبکه ها" : "بررسی شبکه ها");
+      btn.title = active ? "توقف بررسی " + fa(checked) + " از " + fa(total) : "بررسی آدرس پخش حداکثر ۲۰۰ شبکه";
       btn.classList.toggle("is-busy", active);
     }
 
@@ -1063,11 +1093,11 @@
       }
       queue = candidates();
       if (!queue.length) {
-        toast("همهٔ شبکه‌های این فهرست به‌تازگی بررسی شده‌اند");
+        toast("همه شبکه های این فهرست به تازگی بررسی شده اند");
         return;
       }
       if (navigator.connection && navigator.connection.saveData) {
-        toast("حالت صرفه‌جویی داده روشن است؛ بررسی انجام نشد");
+        toast("حالت صرفه جویی داده روشن است؛ بررسی انجام نشد");
         return;
       }
       active = true;
@@ -1105,9 +1135,9 @@
     updateFoot(null);
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Player
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var video = $("video");
 
@@ -1209,6 +1239,8 @@
       clearAllTimers();
       probe.cancelDwell();
       probe.abort(channel.id);
+      $("stage").classList.remove("waiting");
+      if (!isRetry && $("player").getBoundingClientRect().top < 0) $("player").scrollIntoView();
       P.channel = channel;
       state.current = channel;
       P.sources = channel.sources.slice(0, SOURCE_LIMIT);
@@ -1234,7 +1266,7 @@
         fail();
         return;
       }
-      showStatus("در حال اتصال…", P.si ? "منبع جایگزین امتحان می‌شود" : P.channel.name, "busy");
+      showStatus("در حال اتصال…", P.si ? "منبع جایگزین امتحان می شود" : P.channel.name, "busy");
       clearTimer("start");
       var armStart = function () {
         P.timers.start = setTimeout(function () {
@@ -1404,10 +1436,10 @@
         return "لینک پخش در منبع حذف شده یا تغییر کرده است.";
       }
       if (kind === "http-401" || kind === "http-403") {
-        return "سرور پخش اجازه نمی‌دهد؛ احتمالاً محدودیت منطقه‌ای یا نیاز به اشتراک.";
+        return "سرور پخش اجازه نمی دهد؛ احتمالا محدودیت منطقه ای یا نیاز به اشتراک.";
       }
-      if (/^http-5/.test(kind)) return "سرور پخش موقتاً از کار افتاده است.";
-      if (kind === "http-429") return "سرور پخش موقتاً درخواست‌ها را محدود کرده است.";
+      if (/^http-5/.test(kind)) return "سرور پخش موقتا از کار افتاده است.";
+      if (kind === "http-429") return "سرور پخش موقتا درخواست ها را محدود کرده است.";
       if (kind === "timeout") return "پاسخ سرور خیلی کند بود.";
       if (kind === "segment") return "فهرست پخش باز شد، اما دریافت ویدیو ناموفق بود. ممکن است مشکل از ارتباط یا مجوز پخش باشد.";
       if (kind === "media" || kind === "unsupported") return "فرمت تصویر این شبکه با این مرورگر سازگار نیست.";
@@ -1421,7 +1453,7 @@
       teardownMedia();
       ui.setPlaying(false);
       if (navigator.onLine === false) {
-        showStatus("اینترنت قطع است", "پس از وصل شدن، پخش خودکار ادامه پیدا می‌کند", "error");
+        showStatus("اینترنت قطع است", "پس از وصل شدن، پخش خودکار ادامه پیدا می کند", "error");
         return;
       }
       setStatus(P.channel.id, transient ? 3 : 2);
@@ -1431,7 +1463,7 @@
         P.autoRetries += 1;
         var token = P.token;
         showStatus(
-          "این شبکه الان پخش نمی‌شود",
+          "این شبکه الان پخش نمی شود",
           failureText(kind) + " تلاش خودکار تا " + fa(Math.round(delay / 1000)) + " ثانیه دیگر…",
           "error",
         );
@@ -1440,7 +1472,7 @@
         }, delay);
         return;
       }
-      showStatus("این شبکه الان پخش نمی‌شود", failureText(kind), "error");
+      showStatus("این شبکه الان پخش نمی شود", failureText(kind), "error");
     }
 
     function reconnect(kind) {
@@ -1568,7 +1600,7 @@
         /* ignore */
       }
       ui.qualityState({ levels: P.levels, cap: next, onlyHigh: false, lowered: true });
-      toast("اینترنت کند است؛ کیفیت موقتاً به " + heightOf(P.levels[next]) + "p کاهش یافت", 3500);
+      toast("اینترنت کند است؛ کیفیت موقتا به " + heightOf(P.levels[next]) + "p کاهش یافت", 3500);
     }
 
     /* ---------- watchdog (progress / stalls) ---------- */
@@ -1601,7 +1633,9 @@
       P.prompt = false;
       if (!P.started) {
         P.started = true;
-        document.title = P.channel.name || defaultTitle;
+        document.title = displayName(P.channel) || defaultTitle;
+        recent = [favoriteRecord(P.channel)].concat(recent.filter(function (c) {return c.id !== P.channel.id;})).slice(0,30);
+        writeJson("mowj-tv-recent", recent);
         P.autoRetries = 0;
         var at = P.channel.sources.indexOf(P.sources[P.si]);
         if (at > 0) P.channel.sources.unshift(P.channel.sources.splice(at, 1)[0]);
@@ -1700,7 +1734,7 @@
     });
 
     window.addEventListener("offline", function () {
-      if (P.channel && !P.userPaused) showStatus("اینترنت قطع شد", "پس از وصل شدن، پخش خودکار ادامه پیدا می‌کند", "busy");
+      if (P.channel && !P.userPaused) showStatus("اینترنت قطع شد", "پس از وصل شدن، پخش خودکار ادامه پیدا می کند", "busy");
     });
 
     window.addEventListener("online", function () {
@@ -1742,7 +1776,7 @@
         prefs.quality = value;
         savePrefs();
         applyQuality(false);
-        toast(value === "auto" ? "کیفیت خودکار (تا ۴۸۰p) — کم‌مصرف" : "کیفیت تا " + value + "p تنظیم و ذخیره شد");
+        toast(value === "auto" ? "کیفیت خودکار (تا ۴۸۰p) — کم مصرف" : "کیفیت تا " + value + "p تنظیم و ذخیره شد");
       },
       levels: function () {
         return P.hls ? P.levels : [];
@@ -1800,9 +1834,9 @@
     document.head.appendChild(script);
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * UI pieces: now playing, quality, OSD, fullscreen, menus
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var ui = (function () {
     var qualityInfo = null;
@@ -1812,8 +1846,8 @@
     }
 
     function nowPlaying(channel) {
-      $("nowName").textContent = channel.name;
-      var meta = [fa(channel.num) + "", channel.group].filter(Boolean).join(" · ");
+      $("nowName").textContent = displayName(channel);
+      var meta = [fa(channel.num || ""), channel.group].filter(Boolean).join(" · ");
       $("nowMeta").textContent = meta || "زنده";
       paintLogo($("nowLogo"), channel);
       $("nowBadge").textContent = "";
@@ -1838,7 +1872,7 @@
       var fav = state.current && isFavorite(state.current.id);
       setIcon($("favUse"), fav ? "i-star-fill" : "i-star");
       $("favBtn").classList.toggle("is-on", Boolean(fav));
-      $("favBtn").setAttribute("aria-label", fav ? "حذف از محبوب‌ها" : "افزودن به محبوب‌ها");
+      $("favBtn").setAttribute("aria-label", fav ? "حذف از محبوب ها" : "افزودن به محبوب ها");
     }
 
     function qualityState(info) {
@@ -1866,7 +1900,7 @@
       var single = qualityInfo && qualityInfo.levels && qualityInfo.levels.length === 1;
       var badge = $("nowBadge");
       badge.classList.toggle("is-warn", Boolean(single && height > AUTO_MAX_HEIGHT));
-      badge.textContent = single && height > AUTO_MAX_HEIGHT ? "فقط " + height + "p · پرمصرف" : height + "p" + mbps;
+      badge.textContent = fa(single && height > AUTO_MAX_HEIGHT ? "فقط " + height + "p · پرمصرف" : height + "p" + mbps);
       if (single) $("qualityLabel").textContent = fa(height + "p");
     }
 
@@ -1893,7 +1927,7 @@
         clearTimeout(timer);
         $("osdNum").textContent = fa(channel.num || "");
         paintLogo($("osdLogo"), channel);
-        $("osdName").textContent = channel.name;
+        $("osdName").textContent = displayName(channel);
         $("osdMeta").textContent = meta || "";
         setHidden($("osd"), false);
         if (fullscreen.active) fullscreen.showUi();
@@ -2055,12 +2089,12 @@
     return api;
   })();
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Idle auto-fullscreen: a channel that has been playing for 30 seconds
    * with no key, pointer, click, wheel or touch goes fullscreen, through the
    * same path as the fullscreen button (in-page fullscreen when the browser
    * refuses the native one without a gesture).
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var autoFull = (function () {
     var idle = window.MowjIdle ? window.MowjIdle({
@@ -2142,13 +2176,13 @@
       if (!levels.length) {
         title.textContent = state.current
           ? "این منبع انتخاب کیفیت ندارد (کیفیت ثابت)"
-          : "کیفیت پیش‌فرض: خودکار تا ۴۸۰p";
+          : "کیفیت پیش فرض: خودکار تا ۴۸۰p";
       } else if (levels.length === 1) {
         title.textContent = "این شبکه فقط یک کیفیت دارد";
       } else {
-        title.textContent = "کیفیت تصویر · انتخابت ذخیره می‌شود";
+        title.textContent = "کیفیت تصویر · انتخابت ذخیره می شود";
       }
-      menu.appendChild(item("خودکار · کم‌مصرف (تا ۴۸۰p)", "auto", "", prefs.quality === "auto"));
+      menu.appendChild(item("خودکار · کم مصرف (تا ۴۸۰p)", "auto", "", prefs.quality === "auto"));
       var heights = [];
       levels.forEach(function (level) {
         var h = player.heightOf(level);
@@ -2202,7 +2236,11 @@
 
   /* ---------- Help ---------- */
 
-  function openHelp() {
+  function openHelp(info) {
+    var details = info === true;
+    $("helpTitle").textContent = details ? "اطلاعات فهرست" : "راهنمای ریموت";
+    setHidden($("helpModal").querySelector(".keys"),details);
+    setHidden($("listFootText"),!details);
     var returnFocus = document.activeElement;
     setHidden($("helpModal"), false);
     layers.open("help", function () {
@@ -2247,7 +2285,7 @@
     prefs.sleepUntil = next ? now() + next * 60000 : 0;
     savePrefs();
     scheduleSleep();
-    toast(next ? "پخش تا " + fa(next) + " دقیقه دیگر متوقف می‌شود" : "تایمر خواب خاموش شد");
+    toast(next ? "پخش تا " + fa(next) + " دقیقه دیگر متوقف می شود" : "تایمر خواب خاموش شد");
   }
 
   /* ---------- Clock ---------- */
@@ -2274,9 +2312,9 @@
     updateSleepLabel();
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Volume
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   function syncVolume() {
     var muted = video.muted || video.volume === 0;
@@ -2307,14 +2345,14 @@
     syncVolume();
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Categories, search and loading
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Category sidebar: headings with their categories, paged like the
    * channel list when they do not all fit (never scrolled).
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var MOBILE_QUERY = "(max-width: 820px), (orientation: portrait) and (max-width: 1100px)";
 
@@ -2339,7 +2377,7 @@
       GROUP_ORDER.forEach(function (group) {
         entries.push({ head: group });
         CATEGORIES.forEach(function (cat) {
-          if (cat.favorites && !prefs.favorites.length) return;
+          if (cat.favorites || cat.recent) return;
           if (groupOf(cat) === group) entries.push({ cat: cat });
         });
       });
@@ -2582,43 +2620,32 @@
 
   function updateFoot(savedAt) {
     var foot = $("listFootText");
-    var parts = [];
-    if (savedAt === null) savedAt = state.savedAt;
-    else state.savedAt = savedAt;
-    var dimmed = 0;
-    state.channels.forEach(function (channel) {
-      if (rankOf(channel.id) === 2) dimmed += 1;
-    });
-    if (state.cat && !state.cat.favorites && state.source) {
-      parts.push(state.source === "remote" ? "فهرست آنلاین" : "نسخهٔ همراه سایت");
-    }
-    if (dimmed) parts.push(fa(dimmed) + " شبکهٔ کم‌رنگ این‌جا معمولاً پخش نمی‌شود");
-    if (hiddenCount && state.cat && !state.cat.favorites) {
-      parts.push(fa(hiddenCount) + " شبکهٔ غیرقابل‌پخش در مرورگر پنهان شد");
-    }
-    if (savedAt) {
-      var hours = Math.floor((now() - savedAt) / 3600000);
-      parts.push(hours < 1 ? "فهرست به‌روز" : "فهرست " + fa(hours) + " ساعت پیش");
-    }
-    foot.textContent = parts.join(" · ");
+    if (savedAt !== null) state.savedAt = savedAt;
+    foot.textContent = state.source
+      ? (state.source === "remote" ? "فهرست آنلاین" : "فهرست همراه برنامه") + "\nدر این دسته " + fa(state.channels.length) + " شبکه نمایش داده می شود." +
+        (hiddenCount ? "\n" + fa(hiddenCount) + " شبکه دیگر آدرس سازگار با این پخش کننده نداشتند." : "")
+      : "این فهرست روی همین دستگاه ذخیره می شود.";
   }
 
   function applyView(keepFocus) {
-    var query = normalize(state.query);
+    var query = normalize(state.query).replace(/\s/g,"");
     state.view = query
       ? state.channels.filter(function (channel) {
-          return normalize(channel.name + " " + channel.group + " " + channel.id).indexOf(query) !== -1 ||
+          return normalize(displayName(channel) + " " + channel.name + " " + channel.group + " " + channel.id).replace(/\s/g,"").indexOf(query) !== -1 ||
             String(channel.num) === query;
         })
       : state.channels.slice();
     $("count").textContent = fa(state.view.length);
     setHidden($("scanBtn"), !state.channels.length);
     if (!state.view.length) {
-      if (query) showListMessage("شبکه‌ای پیدا نشد", "عبارت دیگری را امتحان کن", false);
+      preview(null);
+      if (query) showListMessage("شبکه ای پیدا نشد", "عبارت دیگری را امتحان کن", false);
+      else if (state.cat.favorites) showListMessage("هنوز شبکه ای اضافه نکردی", "روی ستاره کنار دکمه پخش بزن تا شبکه را اینجا ببینی.", false);
+      else if (state.cat.recent) showListMessage("هنوز شبکه ای ندیدی", "بعد از شروع پخش، شبکه اینجا ذخیره می شود.", false);
       else if (hiddenCount) {
         showListMessage(
-          "شبکه‌های این دسته در مرورگر پخش نمی‌شوند",
-          fa(hiddenCount) + " شبکه فقط از سایت خود پخش‌کننده (مثلاً تلوبیون) یا با لینک ناامن پخش می‌شوند و منبع، پخش در سایت‌های دیگر را مسدود کرده است.",
+          "شبکه های این دسته در مرورگر پخش نمی شوند",
+          fa(hiddenCount) + " شبکه فقط از سایت خود پخش کننده (مثلا تلوبیون) یا با لینک ناامن پخش می شوند و منبع، پخش در سایت های دیگر را مسدود کرده است.",
           false,
         );
       } else showListMessage("این فهرست خالی است", "", false);
@@ -2631,6 +2658,7 @@
     var found = list.indexOfId(target);
     if (found >= 0 && !query) index = found;
     list.reset(index);
+    preview(state.view[index]);
     if (keepFocus) list.focus(index);
   }
 
@@ -2654,7 +2682,7 @@
   function setChannels(channels, keepFocus, savedAt) {
     scan.stop();
     state.channels = orderChannels(channels);
-    if (!state.cat.favorites && prefs.favorites.length) {
+    if (!state.cat.favorites && !state.cat.recent && prefs.favorites.length) {
       var latest = Object.create(null);
       channels.forEach(function (item) { latest[item.id] = item; });
       prefs.favorites = prefs.favorites.map(function (fav) {
@@ -2672,9 +2700,21 @@
     probe.cancelDwell();
     probe.abortAll();
     var cat = categoryByKey(key) || categoryByKey("fas");
-    if (cat.favorites && !prefs.favorites.length) cat = categoryByKey("fas");
+    $("listTitle").textContent = cat.title;
+    $("listTitle").title = cat.title;
+    setHidden($("countryChange"), !cat.country);
+    var selected = cat.country ? "countriesTab" : cat.favorites ? "favTab" : cat.recent ? "recentTab" : "channelsTab";
+    ["channelsTab","countriesTab","favTab","recentTab"].forEach(function (id) {
+      $(id).classList.toggle("selected", id === selected);
+      $(id).setAttribute("aria-pressed", String(id === selected));
+    });
+    if (selected === "channelsTab") prefs.lastCategory = cat.key;
     var focusInList = list.hasFocus() || !document.activeElement || document.activeElement === document.body;
     state.cat = cat;
+    state.view = [];
+    state.channels = [];
+    setHidden($("scanBtn"), true);
+    preview(null);
     state.query = "";
     $("search").value = "";
     prefs.cat = cat.key;
@@ -2683,24 +2723,26 @@
     state.loadToken += 1;
     var token = state.loadToken;
 
-    if (cat.favorites) {
+    if (cat.favorites || cat.recent) {
+      state.source = "";
       hiddenCount = 0;
-      setChannels(prefs.favorites.slice(), focusInList, 0);
+      setChannels((cat.recent ? recent : prefs.favorites).slice(), focusInList, 0);
       return Promise.resolve();
     }
 
     showListMessage("در حال باز کردن فهرست «" + cat.title + "»…", "", false);
     $("count").textContent = "";
 
+    var source = cat.country ? categoryByKey("all") : cat;
     function show(text, savedAt, refocus) {
       setChannels(parseList(JSON.parse(text)), refocus, savedAt);
     }
 
-    return cacheGet(CACHE_PREFIX + cat.key).then(function (stored) {
+    return cacheGet(CACHE_PREFIX + source.key).then(function (stored) {
       if (token !== state.loadToken) return null;
       var cached = stored && stored.text ? stored : null;
       // Read online less than 12 hours ago: no network at all.
-      if (cached && cached.v === "remote" && now() - cached.t < REMOTE_FRESH_MS && !forceRefresh) {
+      if (!cat.country && cached && cached.v === "remote" && now() - cached.t < REMOTE_FRESH_MS && !forceRefresh) {
         try {
           state.source = "remote";
           show(cached.text, cached.t, focusInList);
@@ -2714,12 +2756,12 @@
       // Fetch the compact same-origin list once, also used on remote timeout.
       var bundled;
       function local() {
-        if (!bundled) bundled = loadLocal(cat, cached, forceRefresh);
+        if (!bundled) bundled = loadLocal(source, cached, forceRefresh);
         return bundled;
       }
       var lists = window.MowjLists;
       var job = {
-        remote: lists && REMOTE_SOURCES[cat.key] ? function () {
+        remote: !cat.country && lists && REMOTE_SOURCES[cat.key] ? function () {
           return loadRemote(cat, request, local().catch(function () { return null; }));
         } : null,
         local: local,
@@ -2741,27 +2783,34 @@
         if (token !== state.loadToken) return;
         state.source = result.source;
         var value = result.value;
-        if (result.source === "remote") cachePut(CACHE_PREFIX + cat.key, value.text, "remote");
-        else if (!value.fromCache) cachePut(CACHE_PREFIX + cat.key, value.text, value.version);
-        if (value.fromCache && value.stale) toast("فهرست تازه باز نشد؛ نسخهٔ ذخیره‌شده نمایش داده می‌شود");
-        setChannels(parseList(value.data), list.hasFocus() || focusInList, value.savedAt || now());
+        if (result.source === "remote") cachePut(CACHE_PREFIX + source.key, value.text, "remote");
+        else if (!value.fromCache) cachePut(CACHE_PREFIX + source.key, value.text, value.version);
+        if (value.fromCache && value.stale) toast("فهرست تازه باز نشد. نسخه ذخیره شده نمایش داده می شود.");
+        var data = value.data;
+        if (cat.country) {
+          var suffix = "." + cat.country.toLowerCase();
+          data = {hidden:0, c:data.c.filter(function (row) {
+            return row[0].split("@")[0].slice(-3).toLowerCase() === suffix;
+          })};
+        }
+        setChannels(parseList(data), list.hasFocus() || focusInList, value.savedAt || now());
       }).catch(function (error) {
         if (token !== state.loadToken) return;
-        var url = error.url || listUrl(cat, null);
+        var url = error.url || listUrl(source, null);
         var reason = error instanceof SyntaxError || error.message === "bad list" ? "فایل خراب است"
           : error.message === "timeout" ? "پاسخ نیامد"
           : error.message === "network" ? "اتصال برقرار نشد" : error.message;
         if (window.console) console.warn("[mowj] could not load " + url + ": " + error.message);
         showListMessage(
-          "فهرست شبکه‌ها باز نشد",
-          "فایل " + url.split("?")[0] + " خوانده نشد (" + reason + "). اگر سایت روی هاست خودت است، مطمئن شو پوشهٔ tv/data کامل آپلود شده است.",
+          "فهرست شبکه ها باز نشد",
+          "فایل " + url.split("?")[0] + " خوانده نشد (" + reason + "). اگر سایت روی هاست خودت است، مطمئن شو پوشه tv/data کامل آپلود شده است.",
           true,
         );
       });
     });
   }
 
-  // "Online source did not answer" is remembered for a day.
+  // Remember unreachable sources for a day.
   function remoteDown(value) {
     if (value === true) {
       writeJson(REMOTE_DOWN_KEY, now());
@@ -2858,8 +2907,8 @@
     });
   }
 
-  function toggleFavorite() {
-    var channel = state.current;
+  function toggleFavorite(chosen) {
+    var channel = chosen && chosen.id ? chosen : state.current;
     if (!channel) {
       toast("ابتدا یک شبکه پخش کن");
       return;
@@ -2868,25 +2917,25 @@
       prefs.favorites = prefs.favorites.filter(function (fav) {
         return fav.id !== channel.id;
       });
-      toast("از محبوب‌ها حذف شد");
+      toast("از محبوب ها حذف شد");
     } else {
       prefs.favorites.push(favoriteRecord(channel));
-      toast("به محبوب‌ها اضافه شد ★");
+      toast("به محبوب ها اضافه شد ★");
     }
     savePrefs();
     ui.updateFavorite();
+    preview(previewChannel);
     renderCategories();
     if (state.cat && state.cat.favorites) {
-      if (!prefs.favorites.length) loadCategory("fas", false);
-      else loadCategory("fav", false);
+      loadCategory("fav", false);
     } else {
       list.reset(list.getFocusIndex());
     }
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Channel switching and number entry
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   function switchChannel(delta) {
     if (!state.view.length) return;
@@ -2922,7 +2971,7 @@
         if (state.channels[i].num === number) channel = state.channels[i];
       }
       if (!channel) {
-        toast("شبکهٔ شمارهٔ " + fa(number) + " وجود ندارد");
+        toast("شبکه شماره " + fa(number) + " وجود ندارد");
         return;
       }
       if (state.query) {
@@ -2955,13 +3004,15 @@
     };
   })();
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Spatial navigation for the D-pad
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   function navScope() {
     var top = layers.top();
     if (top === "menu") return qualityMenu.el;
+    if (top === "countries") return $("countriesModal");
+    if (top === "quick") return $("quickModal");
     if (top === "help") return $("helpModal");
     if (top === "full") return $("player");
     return document.body;
@@ -3027,9 +3078,9 @@
     return true;
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Keyboard / remote
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
   var KEY = {
     back: [8, 27, 461, 10009],
@@ -3129,6 +3180,7 @@
       return; // let the TV close the browser / go back
     }
 
+    if (top === "countries" || top === "quick") return;
     if (top === "help" || top === "menu") {
       if (direction) {
         event.preventDefault();
@@ -3220,6 +3272,12 @@
       return;
     }
 
+    if (target && target.classList && target.classList.contains("row") && direction === "left" && !state.current) {
+      event.preventDefault(); $("tune").focus(); return;
+    }
+    if (target === $("tune") && direction === "right") {
+      event.preventDefault(); list.focusCurrent(); return;
+    }
     // Channel list: up/down walk the list, OK plays.
     if (target && target.classList && target.classList.contains("row")) {
       var index = Number(target.getAttribute("data-i"));
@@ -3227,7 +3285,7 @@
         event.preventDefault();
         if (index < state.view.length - 1) list.focus(index + 1);
         else if (isVisible($("pager"))) $("pageNext").focus(); // the buttons right below the list
-        else if (isVisible($("scanBtn"))) $("scanBtn").focus();
+
         return;
       }
       if (direction === "up") {
@@ -3264,11 +3322,67 @@
     }
   }
 
-  /* ------------------------------------------------------------------ *
+  /* ---------------- *
    * Wiring
-   * ------------------------------------------------------------------ */
+   * ---------------- */
 
+  var previewChannel = null;
+  var recent = readJson("mowj-tv-recent", []);
+  if (!Array.isArray(recent)) recent = [];
+  var names = window.MowjNames || {};
+  var priority = Object.create(null);
+  Object.keys(names).forEach(function (id,i) { priority[id] = i+1; });
+  function displayName(c) {return names[c.base] || c.name;}
+  function preview(c) {
+    if (state.current) return;
+    previewChannel = c;
+    list.refreshAll();
+    window.MowjNavigation.showPreview(c);
+  }
   function bind() {
+    function showTab(key) {
+      loadCategory(key, false).then(function () {
+        if (state.cat.key !== key) return;
+        if (state.cat.country && state.view.length && !layers.top()) list.focusCurrent();
+        if ($("listTitle").getBoundingClientRect().top > window.innerHeight * 0.55) $("listTitle").scrollIntoView();
+      });
+    }
+    window.MowjNavigation({
+      $: $,
+      state: state,
+      prefs: prefs,
+      layers: layers,
+      list: list,
+      player: player,
+      fullscreen: fullscreen,
+      parseList: parseList,
+      categoryByKey: categoryByKey,
+      loadLocal: loadLocal,
+      favoriteRecord: favoriteRecord,
+      setIcon: setIcon,
+      isFavorite: isFavorite,
+      paintLogo: paintLogo,
+      displayName: displayName,
+      readJson: readJson,
+      writeJson: writeJson,
+      setHidden: setHidden,
+      isVisible: isVisible,
+      normalize: normalize,
+      fa: fa,
+      toast: toast,
+      navCandidates: navCandidates,
+      directionOf: directionOf,
+      isEnter: isEnter,
+      moveFocus: moveFocus,
+      preview: function () {return previewChannel;},
+      history: function () {return recent;},
+    }, showTab);
+    $("channelsTab").onclick = function () {showTab(prefs.lastCategory || "fas");};
+    $("favTab").onclick = function () {showTab("fav");};
+    $("recentTab").onclick = function () {showTab("recent");};
+    $("infoBtn").onclick = function () {openHelp(true);};
+    $("tune").onclick = function () {if (previewChannel) {player.play(previewChannel); $("playBtn").focus();}};
+    $("pin").onclick = function () {if (previewChannel) toggleFavorite(previewChannel);};
     document.addEventListener("keydown", onKeyDown);
 
     var search = $("search");
