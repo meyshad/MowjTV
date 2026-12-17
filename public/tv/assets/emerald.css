@@ -463,3 +463,13 @@ button,input,select,textarea{font-family:inherit;font-feature-settings:inherit}
     transform:translate(-50%,-50%) rotate(90deg);animation:none
   }
 }
+
+/* Keep the last successful route visible independently of focus and availability checks. */
+.row[data-via="direct"] .dot,body[data-route="direct"] #nowMeta:before{--route-color:#66e2a8;--route-ring:#66e2a826}
+.row[data-via="proxy"] .dot,body[data-route="proxy"] #nowMeta:before{--route-color:#63baff;--route-ring:#55aaff33}
+.row[data-via="direct"] .dot,.row[data-via="proxy"] .dot,
+body[data-route="direct"] #nowMeta:before,body[data-route="proxy"] #nowMeta:before{
+  content:"";display:inline-block;width:.58rem;height:.58rem;border-radius:50%;
+  background:var(--route-color);box-shadow:0 0 0 3px var(--route-ring)
+}
+#nowMeta:before{margin:0 .22rem 0 .45rem;vertical-align:middle}

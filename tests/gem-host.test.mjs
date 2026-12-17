@@ -161,3 +161,61 @@ test("public relay accepts no PIN or arbitrary input URLs, signs nested media, a
     });
   `,200);
 });
+
+async function interruptionFixture() {
+  const script=(await read("hosting/gem/client.js")).replace("__CHANNELS__","{}");
+  const window={MowjNames:{}}, navigator={onLine:true};
+  const document={visibilityState:"visible",createElement:()=>({})};
+  runInNewContext(script,{window,document,navigator});
+  const gem=window.MowjGem;
+  const channel={id:"Test.us@SD",base:"Test.us",sources:[{url:"first"},{url:"second"},{url:"third"}]};
+  const plan=()=>({sources:gem.plan(channel,4),si:0});
+  return {gem,document,navigator,plan};
+}
+
+test("two distinct direct interruptions promote untried relays and preserve backup URLs",async()=>{
+  const {gem,plan}=await interruptionFixture();
+  const player=plan();
+  const [first,second,proxy,backup,third]=player.sources;
+  assert.equal(gem.interrupt(player,1000),false);
+  assert.equal(gem.interrupt(player,10000),false,"a single continuous stall counts once");
+  first.counted=false;
+  assert.equal(gem.interrupt(player,61000),true);
+  assert.deepEqual([...player.sources],[first,proxy,backup,second,third]);
+  assert.ok(proxy.unstable && backup.unstable);
+  player.si=1;
+  assert.equal(gem.interrupt(player,62000),false,"no recursive proxy fallback");
+  player.si=3;
+  assert.equal(gem.interrupt(player,63000),false);
+  second.counted=false;
+  assert.equal(gem.interrupt(player,64000),false,"used relays cannot loop");
+  const fresh=plan();
+  assert.ok(fresh.sources[0].direct && fresh.sources[1].direct);
+  assert.equal(gem.interrupt(fresh,65000),false);
+});
+
+test("one failed reconnect after a drop promotes the relay, isolated problems do not",async()=>{
+  const {gem,plan}=await interruptionFixture();
+  const player=plan();
+  assert.equal(gem.interrupt(player,500,true),false,"initial startup uses normal fallback order");
+  assert.equal(gem.interrupt(player,1000),false);
+  player.sources[0].counted=false;
+  assert.equal(gem.interrupt(player,62000),false,"old interruption expired");
+  player.sources[0].counted=false;
+  assert.equal(gem.interrupt(player,65000,true),true);
+  assert.ok(player.sources[1].proxy);
+});
+
+test("manual pause, autoplay prompt, offline and hidden tabs cannot promote a relay",async()=>{
+  const {gem,plan,document,navigator}=await interruptionFixture();
+  const player=plan();
+  for(const [object,key,value] of [[player,"userPaused",true],[player,"prompt",true],
+    [navigator,"onLine",false],[document,"visibilityState","hidden"]]){
+    const previous=object[key];
+    object[key]=value;
+    assert.equal(gem.interrupt(player,1000),false);
+    assert.equal(player.sources[0].interruptedAt,undefined);
+    object[key]=previous;
+  }
+  assert.equal(gem.interrupt(player,2000),false);
+});

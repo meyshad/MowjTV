@@ -71,7 +71,31 @@
     source.grace = true;
     return true;
   }
+  // Count a stall once, until playback advances or a new connection starts.
+  // Each plan owns its history. A new channel always starts directly.
+  function interrupt(player, time, failedStart) {
+    var sources = player.sources, i = player.si;
+    var current = sources[i];
+    if (!current || !current.direct || current.counted || player.userPaused || player.prompt ||
+        document.visibilityState === "hidden" || navigator.onLine === false) return false;
+    if (failedStart && !current.interruptedAt) return false;
+    current.counted = true;
+    var previous = current.interruptedAt;
+    current.interruptedAt = time;
+    if (!previous || time - previous > 60000) return false;
+
+    // Prefer untried relay routes and keep remaining direct mirrors in reserve.
+    var next = i + 1;
+    for (var j = next; j < sources.length; j++) {
+      if (!sources[j].proxy) continue;
+      sources[j].unstable = true;
+      if (j !== next) sources.splice(next, 0, sources.splice(j, 1)[0]);
+      next++;
+    }
+    return next > i + 1;
+  }
   window.MowjGem = {
+    interrupt:interrupt,
     wait:wait,
     extend:extend, plan:plan,
     supports:supports,

@@ -242,9 +242,10 @@
    * ---------------- */
 
   var statusMap = readJson(STATUS_KEY, {}) || {};
+  var ROUTES_KEY = "mowj-tv-routes-v1";
+  var routes = readJson(ROUTES_KEY, {}) || {};
 
-  /* Short-lived status: drives the dot and the row text, and decides when a
-   * channel may be probed again. */
+  // Probes expire independently of the last successful playback route.
   function getStatus(id) {
     var rec = statusMap[id];
     if (!rec) return 0;
@@ -253,8 +254,7 @@
     return rec[0];
   }
 
-  /* Long-lived rank for ordering the list on this connection:
-   * 0 = played here recently, 1 = unknown, 2 = usually fails here (dimmed, sorted last). */
+  // Rank: 0 played recently, 1 unknown, 2 usually fails.
   function rankOf(id) {
     var rec = statusMap[id];
     if (!rec) return 1;
@@ -591,11 +591,14 @@
     }
 
     function fillRow(row, channel) {
-      row.className = "row " + statusClass(channel) +
-        (state.current && state.current.id === channel.id ? " is-playing" : "");
+      var active = state.current && state.current.id === channel.id;
+      var label = active && route ? routeText() : "";
+      row.className = "row " + statusClass(channel) + (active ? " is-playing" : "");
+      row.setAttribute("data-via", routes[channel.id] || "");
       row.classList.toggle("previewed", !state.current && previewChannel === channel);
-      row.querySelector(".row-meta").textContent = metaText(channel);
-      row.setAttribute("aria-selected", state.current && state.current.id === channel.id ? "true" : "false");
+      row.querySelector(".row-meta").textContent = label || metaText(channel);
+      row.setAttribute("aria-label", fa(channel.num) + " " + displayName(channel) + (label ? " " + label : ""));
+      row.setAttribute("aria-selected", active ? "true" : "false");
     }
 
     function buildRow(index) {
@@ -635,14 +638,10 @@
       row.appendChild(tag);
       row.appendChild(dot);
       fillRow(row, channel);
-      row.setAttribute("aria-label", fa(channel.num) + " " + displayName(channel));
       return row;
     }
 
-    /* Paged, not scrolled: TV browsers drive the page with a D-pad or a
-     * remote-controlled pointer, and both make scrolling a box inside the page
-     * hard. A page always shows whole rows; big buttons (and the mouse wheel)
-     * turn it, and walking past the last row turns it too. */
+    // Whole rows keep D-pad paging predictable on TV.
     var page = 0;
     var perPage = 1;
     var pagePrev = $("pagePrev");
@@ -1121,6 +1120,21 @@
   // Player
 
   var video = $("video");
+  var route = null;
+  function routeText() {
+    return route === "proxy" ? "پخش با پروکسی" : "پخش مستقیم";
+  }
+
+  function markRoute(value) {
+    if (value === route) return;
+    route = value;
+    if (value && routes[state.current.id] !== value) {
+      routes[state.current.id] = value;
+      writeJson(ROUTES_KEY, routes);
+    }
+    document.body.setAttribute("data-route", value);
+    if (state.current) list.refreshRow(state.current.id);
+  }
 
   var player = (function () {
     var defaultTitle = document.title;
@@ -1164,6 +1178,8 @@
 
     function teardownMedia() {
       document.title = defaultTitle;
+      markRoute("");
+      P.smoothSince = 0;
       clearTimer("start");
       clearTimer("reconnect");
       if (P.hls) {
@@ -1249,8 +1265,14 @@
         fail();
         return;
       }
-      if (source.proxy) showStatus("پخش مستقیم شروع نشد", "داریم از طریق پروکسی وصل می شویم. لطفا کمی صبر کنید.", "proxy");
-      else showStatus("در حال اتصال…", P.si ? "منبع جایگزین امتحان می شود" : P.channel.name, "busy");
+      if (source.direct) source.counted = false;
+      var connecting = source.proxy ? "در حال اتصال با پروکسی…" : "در حال اتصال…";
+      ui.nowStatus(connecting, false);
+      if (source.proxy) {
+        showStatus(connecting, source.unstable ? "برای ادامه پخش کمی صبر کنید." : "لطفا چند لحظه صبر کنید.", "proxy");
+      } else {
+        showStatus(connecting, P.si ? "منبع جایگزین امتحان می شود" : P.channel.name, "busy");
+      }
       clearTimer("start");
       var armStart = function () {
         P.timers.start = setTimeout(function () {
@@ -1416,6 +1438,9 @@
     }
 
     function nextSource(kind) {
+      if (P.userPaused || navigator.onLine === false) return;
+      if (gem && !P.started) gem.interrupt(P, now(), true);
+      P.reconnects = 0;
       P.lastError = kind;
       P.token += 1; // ignore late callbacks from the previous source
       teardownMedia();
@@ -1469,7 +1494,8 @@
     }
 
     function reconnect(kind) {
-      if (P.timers.reconnect) return;
+      if (P.timers.reconnect || P.userPaused || P.prompt || navigator.onLine === false) return;
+      if (gem && !video.seeking && gem.interrupt(P, now())) return nextSource(kind);
       if (P.si + 1 < P.sources.length && (P.reconnects >= 1 || /^http-40[134]$/.test(kind))) {
         nextSource(kind);
         return;
@@ -1483,7 +1509,9 @@
       P.reconnects += 1;
       P.token += 1;
       var token = P.token;
-      showStatus("اتصال دوباره…", "ارتباط با سرور پخش قطع شد", "busy");
+      var title = P.sources[P.si].proxy ? "در حال اتصال دوباره با پروکسی…" : "در حال اتصال دوباره…";
+      ui.nowStatus(title, false);
+      showStatus(title, "برای ادامه پخش کمی صبر کنید.", "busy");
       teardownMedia();
       P.timers.reconnect = setTimeout(function () {
         P.timers.reconnect = null;
@@ -1599,9 +1627,10 @@
     /* ---------- watchdog (progress / stalls) ---------- */
 
     function watchdog() {
-      if (!P.channel || P.userPaused || !P.started) return;
+      if (!P.channel || P.userPaused || !P.started || P.prompt || navigator.onLine === false) return;
       var t = video.currentTime;
       if (Math.abs(t - P.lastTime) > 0.05) {
+        if (P.sources[P.si].counted) P.sources[P.si].counted = false;
         P.lastTime = t;
         P.lastProgress = now();
         if (!P.smoothSince) P.smoothSince = now();
@@ -1612,7 +1641,10 @@
       P.smoothSince = 0;
       var stuck = now() - P.lastProgress;
       if (video.paused && !video.ended && stuck > 2000) requestPlay(P.token);
-      if (stuck > STALL_SPINNER_MS && !P.timers.reconnect) showStatus("در حال بارگیری…", "اینترنت کند است؛ کمی صبر کن", "busy");
+      if (stuck > STALL_SPINNER_MS && !P.timers.reconnect) {
+        if (gem && !video.seeking && gem.interrupt(P, now())) return nextSource("timeout");
+        showStatus("در حال بارگیری…", "اینترنت کند است. کمی صبر کن", "busy");
+      }
       if (stuck > STALL_LOWER_MS && !P.lowered) lowerQualityForStall();
       if (stuck > STALL_RECONNECT_MS) reconnect("timeout");
     }
@@ -1620,7 +1652,8 @@
     setInterval(watchdog, 1000);
 
     video.addEventListener("playing", function () {
-      if (!P.channel) return;
+      if (!P.channel || P.userPaused || !P.sources[P.si] || P.timers.reconnect) return;
+      markRoute(P.sources[P.si].proxy ? "proxy" : "direct");
       clearTimer("start");
       clearTimer("autoRetry");
       P.prompt = false;
@@ -1639,7 +1672,7 @@
       P.lastTime = video.currentTime;
       hideStatus();
       ui.setPlaying(true);
-      ui.nowStatus("در حال پخش", false);
+      ui.nowStatus(routeText(), false);
     });
 
     video.addEventListener("pause", function () {
@@ -1690,6 +1723,7 @@
       video.pause();
       // Stop downloading while paused: this is live TV, the buffer would only go stale.
       if (P.hls) P.hls.stopLoad();
+      markRoute("");
       ui.nowStatus("مکث", false);
     }
 
@@ -1697,7 +1731,7 @@
       if (!P.channel) return;
       var pausedFor = now() - P.pausedAt;
       P.userPaused = false;
-      if (!P.hls || pausedFor > 30000) {
+      if (!P.started || !P.hls || pausedFor > 30000) {
         play(P.channel, true); // jump back to the live edge
         return;
       }
@@ -1711,6 +1745,7 @@
       clearAllTimers();
       teardownMedia();
       P.userPaused = true;
+      ui.nowStatus("پخش متوقف شد", false);
       ui.setPlaying(false);
     }
 
@@ -1845,12 +1880,9 @@
 
     function nowPlaying(channel) {
       $("nowName").textContent = displayName(channel);
-      var meta = [fa(channel.num || ""), channel.group].filter(Boolean).join(" · ");
-      $("nowMeta").textContent = meta || "زنده";
       paintLogo($("nowLogo"), channel);
       $("nowBadge").textContent = "";
       updateFavorite();
-      nowStatus("در حال اتصال…", false);
     }
 
     function nowStatus(text, bad) {
@@ -1904,7 +1936,7 @@
 
     function qualitySummary() {
       var height = shownHeight(player.currentLevel());
-      return height ? height + "p · زنده" : "زنده";
+      return (height ? height + "p · " : "") + (route === "proxy" ? "پروکسی" : route ? "مستقیم" : "زنده");
     }
 
     return {
@@ -2053,13 +2085,7 @@
     return api;
   })();
 
-  /* ---------------- *
-   * Idle auto-fullscreen: a channel that has been playing for 30 seconds
-   * with no key, pointer, click, wheel or touch goes fullscreen, through the
-   * same path as the fullscreen button (in-page fullscreen when the browser
-   * refuses the native one without a gesture).
-   * ---------------- */
-
+  // Idle fullscreen for TVs and desktops.
   var autoFull = (function () {
     var idle = window.MowjIdle ? window.MowjIdle({
       delay: AUTO_FULLSCREEN_MS,
