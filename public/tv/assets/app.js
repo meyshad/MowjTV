@@ -981,11 +981,7 @@
     return api;
   })();
 
-  /* ---------------- *
-   * "Check this list": an opt-in pass over the channels with no recent
-   * result, two small requests at a time, paused whenever playback needs
-   * the bandwidth. The list is re-ordered once, at the end.
-   * ---------------- */
+  /* Scan stale channels in pairs, yielding to playback. Sort once on completion. */
 
   var scan = (function () {
     var queue = [];
@@ -2081,7 +2077,9 @@
 
     $("player").addEventListener("mousemove", api.showUi);
     $("player").addEventListener("touchstart", api.showUi);
-    $("player").addEventListener("dblclick", api.toggle);
+    $("player").addEventListener("dblclick", function (event) {
+      if (event.target === video || event.target === $("player")) api.toggle();
+    });
     return api;
   })();
 
@@ -3247,6 +3245,10 @@
       }
       if (inBar && direction) {
         event.preventDefault();
+        // The portrait fallback rotates the toolbar clockwise with the video.
+        if (document.body.classList.contains("phone-full") && window.innerHeight >= window.innerWidth) {
+          direction = direction === "left" ? "up" : "down";
+        }
         moveFocus(direction);
       }
       return;
