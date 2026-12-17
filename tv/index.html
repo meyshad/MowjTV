@@ -27,12 +27,12 @@
     <link rel="stylesheet" href="./assets/app.css?v=2026121702" />
     <script defer src="./assets/lists.js?v=2026121404"></script>
 
-    <link rel="stylesheet" href="assets/emerald.css?v=2026121708">
+    <link rel="stylesheet" href="assets/emerald.css?v=2026121710">
     <script defer src="data/navigation.js?v=2026121702"></script>
     <script defer src="assets/screen.js?v=2026121705"></script>
     <script defer src="assets/navigation.js?v=2026121705"></script>
     <script defer src="./assets/idle.js?v=20261119"></script>
-    <script defer src="./assets/app.js?v=2026121708"></script>
+    <script defer src="./assets/app.js?v=2026121710"></script>
   </head>
   <body>
     <div id="intro" aria-hidden="true">
@@ -218,10 +218,22 @@
               <span class="osd-clock" id="osdClock"></span>
             </div>
             <div class="numpad is-hidden" id="numpad" aria-live="assertive"></div>
+            <div class="now" id="now">
+              <span class="now-logo logo" id="nowLogo"></span>
+              <span class="now-copy">
+                <strong id="nowName">شبکه ای انتخاب نشده</strong>
+                <small id="nowMeta">کیفیت پیش فرض ۴۸۰p برای مصرف کمتر اینترنت</small>
+              </span>
+              <span class="now-badge" id="nowBadge"></span>
+            </div>
             <div class="bar" id="bar" role="toolbar" aria-label="کنترل پخش">
               <button class="ctl" id="playBtn" type="button" aria-label="پخش / مکث"><svg><use id="playUse" xlink:href="#i-play" /></svg></button>
-              <button class="ctl" id="prevBtn" type="button" aria-label="شبکه قبلی"><svg><use xlink:href="#i-up" /></svg></button>
-              <button class="ctl" id="nextBtn" type="button" aria-label="شبکه بعدی"><svg><use xlink:href="#i-down" /></svg></button>
+              <button class="ctl channel-step" id="prevBtn" type="button" aria-label="شبکه قبلی" title="شبکه قبلی">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5a1.2 1.2 0 0 1 2.4 0v14a1.2 1.2 0 0 1-2.4 0zM4 6a1.5 1.5 0 0 1 2.35-1.23l8.7 6a1.5 1.5 0 0 1 0 2.46l-8.7 6A1.5 1.5 0 0 1 4 18Z"/></svg>
+              </button>
+              <button class="ctl channel-step" id="nextBtn" type="button" aria-label="شبکه بعدی" title="شبکه بعدی">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5a1.2 1.2 0 0 0-2.4 0v14a1.2 1.2 0 0 0 2.4 0zM20 6a1.5 1.5 0 0 0-2.35-1.23l-8.7 6a1.5 1.5 0 0 0 0 2.46l8.7 6A1.5 1.5 0 0 0 20 18Z"/></svg>
+              </button>
               <span class="bar-gap"></span>
               <button class="ctl" id="volDownBtn" type="button" aria-label="کم کردن صدا"><svg><use xlink:href="#i-minus" /></svg></button>
               <button class="ctl" id="muteBtn" type="button" aria-label="قطع / وصل صدا"><svg><use id="muteUse" xlink:href="#i-vol" /></svg><span class="ctl-val" id="volVal"></span></button>
@@ -235,14 +247,6 @@
               <button class="ctl" id="nativeBtn" type="button" aria-label="تمام صفحه افقی" data-nav><svg><use xlink:href="#i-full" /></svg></button>
               <button class="ctl" id="fullBtn" type="button" aria-label="تمام صفحه"><svg><use xlink:href="#i-full" /><path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/></svg></button>
             </div>
-          </div>
-          <div class="now" id="now">
-            <span class="now-logo logo" id="nowLogo"></span>
-            <span class="now-copy">
-              <strong id="nowName">شبکه ای انتخاب نشده</strong>
-              <small id="nowMeta">کیفیت پیش فرض ۴۸۰p برای مصرف کمتر اینترنت</small>
-            </span>
-            <span class="now-badge" id="nowBadge"></span>
           </div>
           <div class="shortcut" id="shortcut"><div class="shortcut-title"><strong>دسترسی سریع</strong>
             <button type="button" id="editQuick" data-nav aria-label="ویرایش دسترسی سریع" aria-haspopup="dialog">
