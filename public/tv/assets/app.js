@@ -4,13 +4,9 @@
 (function () {
   "use strict";
 
-  // Configuration
-
-  /* Channel lists ship with the app (data/, built by scripts/build-data.mjs
-   * from IPTV-ORG), so everything but the video streams comes from this host. */
   var DATA = "data/";
+  var gem = window.MowjGem;
 
-  // Refresh small categories from IPTV-ORG in the background.
   var REMOTE_BASE = "https://iptv-org.github.io/iptv/";
   var REMOTE_SOURCES = {
     fas: ["languages/fas", "countries/af", "countries/tj"],
@@ -18,6 +14,7 @@
     sports: ["categories/sports"],
     music: ["categories/music"],
     kids: ["categories/kids", "categories/animation"],
+    cooking: ["categories/cooking"],
     documentary: ["categories/documentary", "categories/science", "categories/education"],
   };
   var REMOTE_TIMEOUT_MS = 4500;
@@ -25,8 +22,6 @@
   var REMOTE_DOWN_MS = 24 * 3600 * 1000;    // after a failed try, go straight to the bundled copy for a day
   var REMOTE_DOWN_KEY = "mowj-tv-remote-down";
 
-  /* A short, tidy sidebar: Persian first, then seven topics and the regions.
-   * The data build folds IPTV-ORG's many small categories into these. */
   var CATEGORY_GROUPS = { persian: "دسته بندی", topic: "موضوع", region: "منطقه" };
   var GROUP_ORDER = ["persian", "topic", "region"];
 
@@ -41,26 +36,22 @@
     { key: "movies", group: "topic", title: "فیلم و سریال", icon: "film" },
     { key: "kids", group: "topic", title: "کودک", icon: "kids" },
     { key: "documentary", group: "topic", title: "مستند و علمی", icon: "leaf" },
+    { key: "cooking", group: "topic", title: "آشپزی", icon: "cooking" },
     { key: "entertainment", group: "topic", title: "سرگرمی", icon: "spark" },
     { key: "tr", group: "region", title: "ترکیه", icon: "pin" },
     { key: "mideast", group: "region", title: "خاورمیانه و عربی", icon: "pin" },
     { key: "eur", group: "region", title: "اروپا", icon: "pin" },
     { key: "asia", group: "region", title: "آسیا", icon: "pin" },
     { key: "amer", group: "region", title: "آمریکا", icon: "pin" },
-    { key: "other", group: "region", title: "سایر مناطق", icon: "globe" },
   ];
 
-  /* Upstream playlist URLs that have moved. Each replacement was taken from
-   * the broadcaster's own live page and verified to answer with CORS. The
-   * playlist URL stays as a fallback in case the fix itself goes stale. */
+  // Updated URLs precede the original feeds.
   var STREAM_FIXES = {
     "GZT.tr": ["https://gzttv-live.lg.mncdn.com/gzttv-live/gzttv/playlist.m3u8"],
     "TVNET.tr": ["https://tvnet-live.lg.mncdn.com/tvnet-live/tvnet/playlist.m3u8"],
   };
 
-  /* Hosts that only allow their own website to read the stream (CORS locked to
-   * one origin). No static site can play them, so they are hidden like HTTP links.
-   * ncdn.telewebion.ir answers with "Access-Control-Allow-Origin: https://telewebion.ir". */
+  // Hosts restricted to the broadcaster website.
   var CORS_LOCKED_HOSTS = ["ncdn.telewebion.ir"];
 
   var GROUPS = {
@@ -479,6 +470,7 @@
   function parseList(data, isolated) {
     if (!data || !Array.isArray(data.c)) throw new Error("bad list");
     if (!isolated) hiddenCount = Number(data.hidden) || 0;
+    if (gem && !isolated) gem.extend(data.c, state.cat);
     var channels = [];
     for (var i = 0; i < data.c.length; i += 1) {
       var row = data.c[i];
@@ -747,7 +739,7 @@
       return true;
     }
 
-    // Turn the page; the cursor keeps its slot when it was in the list.
+    // Keep the cursor in the same slot.
     function turnPage(delta) {
       if (!rowHeight) layout();
       var target = page + delta;
@@ -908,9 +900,9 @@
     };
 
     api.canProbe = function (channel) {
-      if (typeof fetch !== "function") return false;
+      if (typeof fetch !== "function" || !channel) return false;
       var url = channel && channel.sources[0] && channel.sources[0].url;
-      return Boolean(url && /\.m3u8(?:$|[?#])/i.test(url) && typeof AbortController !== "undefined");
+      return Boolean(url && url.indexOf("/gem.php?") < 0 && /\.m3u8(?:$|[?#])/i.test(url) && typeof AbortController !== "undefined");
     };
 
     api.cancelDwell = function () {
@@ -950,9 +942,9 @@
         return code;
       }
       function attempt(index) {
-        if (index >= sources.length) return done(transient ? 3 : 2);
+        if (index >= sources.length) return done(gem && gem.supports(channel) ? 0 : transient ? 3 : 2);
         var url = sources[index].url;
-        if (!/\.m3u8(?:$|[?#])/i.test(url)) return done(0);
+        if (url.indexOf("/gem.php?") >= 0 || !/\.m3u8(?:$|[?#])/i.test(url)) return done(0);
         var controller = new AbortController();
         var timedOut = false;
         checking[channel.id] = controller;
@@ -1202,8 +1194,10 @@
       var box = $("status");
       $("statusTitle").textContent = title;
       $("statusText").textContent = text || "";
+      var src = P.sources[P.si];
+      box.classList.toggle("is-proxy", mode === "proxy" || Boolean(mode === "busy" && src && src.proxy));
+      box.classList.toggle("is-loading", mode === "busy" || mode === "proxy");
       box.classList.toggle("is-error", mode === "error");
-      setHidden($("spinner"), mode === "error");
       setHidden($("statusActions"), mode !== "error" && mode !== "prompt");
       setHidden($("skipBtn"), mode === "prompt");
       $("retryBtn").querySelector("span").textContent = mode === "prompt" ? "پخش" : "تلاش دوباره";
@@ -1232,7 +1226,7 @@
       if (!isRetry && $("player").getBoundingClientRect().top < 0) $("player").scrollIntoView();
       P.channel = channel;
       state.current = channel;
-      P.sources = channel.sources.slice(0, SOURCE_LIMIT);
+      P.sources = gem ? gem.plan(channel, SOURCE_LIMIT) : channel.sources.slice(0, SOURCE_LIMIT);
       P.si = 0;
       P.userPaused = false;
       P.prompt = false;
@@ -1255,7 +1249,8 @@
         fail();
         return;
       }
-      showStatus("در حال اتصال…", P.si ? "منبع جایگزین امتحان می شود" : P.channel.name, "busy");
+      if (source.proxy) showStatus("پخش مستقیم شروع نشد", "داریم از طریق پروکسی وصل می شویم. لطفا کمی صبر کنید.", "proxy");
+      else showStatus("در حال اتصال…", P.si ? "منبع جایگزین امتحان می شود" : P.channel.name, "busy");
       clearTimer("start");
       var armStart = function () {
         P.timers.start = setTimeout(function () {
@@ -1265,8 +1260,12 @@
             armStart();
             return;
           }
+          if (gem && gem.wait(source, P.hls, P.manifestOk)) {
+            armStart();
+            return;
+          }
           nextSource("timeout");
-        }, START_TIMEOUT_MS);
+        }, source.grace ? 10000 : source.direct ? (P.manifestOk ? 6500 : 4500) : START_TIMEOUT_MS);
       };
       armStart();
 
@@ -2004,12 +2003,8 @@
   var fullscreen = (function () {
     var api = { active: false };
     var uiTimer = null;
-    var nativeRequested = false;
     var app = document.body;
-
-    function nativeElement() {
-      return document.fullscreenElement || document.webkitFullscreenElement || null;
-    }
+    var display = window.MowjScreen(api, video, $);
 
     api.showUi = function () {
       if (!api.active) return;
@@ -2026,40 +2021,19 @@
       clearTimeout(uiTimer);
       app.classList.remove("is-full");
       app.classList.remove("show-ui");
-      if (nativeElement() && nativeRequested) {
-        var exit = document.exitFullscreen || document.webkitExitFullscreen;
-        try {
-          if (exit) exit.call(document);
-        } catch (e) {
-          /* ignore */
-        }
-      }
-      nativeRequested = false;
-      list.focusCurrent();
+      display.exit();
+      if (api.phone) $("player").focus();
+      else list.focusCurrent();
       autoFull.arm(); // a new full idle period, never straight back into fullscreen
     }
 
-    api.enter = function () {
+    api.enter = function (automatic) {
       if (api.active) return;
       api.active = true;
       app.classList.add("is-full");
       layers.open("full", doExit);
       $("player").focus();
-      var root = document.documentElement;
-      var request = root.requestFullscreen || root.webkitRequestFullscreen;
-      if (request) {
-        try {
-          var result = request.call(root);
-          nativeRequested = true;
-          if (result && result.catch) {
-            result.catch(function () {
-              nativeRequested = false;
-            });
-          }
-        } catch (e) {
-          nativeRequested = false;
-        }
-      }
+      display.enter(automatic === true);
       api.showUi();
       if (state.current) osd.show(state.current, ui.qualitySummary());
     };
@@ -2073,15 +2047,6 @@
       else api.enter();
     };
 
-    function onNativeChange() {
-      if (!nativeElement() && nativeRequested && api.active) {
-        nativeRequested = false;
-        api.exit();
-      }
-    }
-
-    document.addEventListener("fullscreenchange", onNativeChange);
-    document.addEventListener("webkitfullscreenchange", onNativeChange);
     $("player").addEventListener("mousemove", api.showUi);
     $("player").addEventListener("touchstart", api.showUi);
     $("player").addEventListener("dblclick", api.toggle);
@@ -2099,7 +2064,7 @@
     var idle = window.MowjIdle ? window.MowjIdle({
       delay: AUTO_FULLSCREEN_MS,
       eligible: function () {
-        return player.isPlayingNow() && !fullscreen.active && !layers.top() &&
+        return player.isPlayingNow() && !fullscreen.active && !layers.top() && !fullscreen.phone &&
           document.visibilityState !== "hidden";
       },
       fire: function () {
@@ -2349,7 +2314,7 @@
    * channel list when they do not all fit (never scrolled).
    * ---------------- */
 
-  var MOBILE_QUERY = "(max-width: 820px), (orientation: portrait) and (max-width: 1100px)";
+  var MOBILE_QUERY = "(max-width: 820px), (orientation: portrait) and (max-width: 1100px), (max-width: 980px) and (max-height: 540px)";
 
   function groupOf(cat) {
     return (cat && cat.group) || "persian";
@@ -2634,7 +2599,7 @@
     state.view = query
       ? state.channels.filter(function (channel) {
           if (!channel.searchKey) {
-            channel.searchKey = normalize(displayName(channel) + channel.name + channel.group + channel.id).replace(/\s/g,"");
+            channel.searchKey = normalize(displayName(channel) + channel.name + channel.group + channel.id + (gem ? gem.alias(channel.base) : "")).replace(/\s/g,"");
           }
           return channel.searchKey.indexOf(query) !== -1 || String(channel.num) === query;
         })
@@ -3476,7 +3441,7 @@
     setInterval(updateClock, 20000);
     scheduleSleep();
     loadCategory(prefs.cat, false).then(function () {
-      if (!document.activeElement || document.activeElement === document.body) list.focusCurrent();
+      if (!fullscreen.phone && (!document.activeElement || document.activeElement === document.body)) list.focusCurrent();
     });
   }
 

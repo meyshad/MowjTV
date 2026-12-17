@@ -4,7 +4,7 @@
 
 موج یک رابط فارسی، استاتیک و سازگار با ریموت برای مرور و پخش شبکه‌های IPTV در مرورگر تلویزیون است. هستهٔ پروژه به بک‌اند، دیتابیس یا پروکسی نیاز ندارد و برای تلویزیون‌های Samsung، از جمله سری AU، بهینه شده است.
 
-> Mowj TV is a lightweight, RTL, remote-friendly IPTV web client. It ships a snapshot of IPTV-ORG's public channel lists, but it does not host or restream any video.
+> Mowj TV is a lightweight, RTL, remote-friendly IPTV web client. The static release ships a snapshot of IPTV-ORG's public lists and plays streams directly. The optional [PHP deployment](hosting/gem/README.md) can relay any channel in the bundled catalog when direct playback fails.
 
 ## Features
 
@@ -24,6 +24,7 @@
 - Channel lists are cached until the data changes: opening the app costs one small version check, and an old cached list is never shown after an update
 - `npm run refresh-data` (and a weekly GitHub Action) refreshes the lists and logos and rebuilds the package
 - Responsive layout for TVs, desktops and phones
+- On phones, tap fullscreen for landscape playback. The player requests hidden browser controls and locks orientation where supported. It uses native video fullscreen on WebKit-only devices or rotates the in-page player when needed. Toggle picture fit to show cropped edges. Automatic rotation stays unlocked.
 
 ## Quick Start
 

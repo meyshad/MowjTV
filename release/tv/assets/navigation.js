@@ -36,9 +36,8 @@ window.MowjNavigation = function (ctx, showTab) {
   function quickAccess() {
     var key = "mowj-tv-quick-v1";
     var seeds = parseList({c:window.MowjCatalog ? window.MowjCatalog.shortcuts : []}, true);
-    var defaults = ["GZT.tr","IranInternational.uk","PMC.ae","iFilm2.ir","NavahangTV.fi","PersianaCinema.fr"].map(function (id) {
-      return seeds.filter(function (c) {return c.base === id;})[0] || null;
-    });
+    var defaults = seeds.slice(0,6);
+    while (defaults.length < 6) defaults.push(null);
     var saved = readJson(key, null);
     var items = Array.isArray(saved) && saved.length === 6 ? saved : defaults.slice();
     items = items.map(function (item) {
@@ -46,6 +45,16 @@ window.MowjNavigation = function (ctx, showTab) {
       var fresh = seeds.filter(function (c) {return c.id === item.id;})[0];
       return fresh || item;
     });
+    // Migrate the original fourth slot once. Keep custom tiles and later edits.
+    var migrated = "mowj-tv-quick-food-v1";
+    if (!readJson(migrated,false)) {
+      if (items[3] && items[3].base === "iFilm2.ir" && defaults[3] && defaults[3].base === "GEMFood.tr" &&
+          !items.some(function (c) {return c && c.base === "GEMFood.tr";})) {
+        items[3] = defaults[3];
+        writeJson(key,items.map(function (c) {return c ? favoriteRecord(c) : null;}));
+      }
+      writeJson(migrated,true);
+    }
     var dialog = $("quickModal"), input = $("quickSearch"), results = $("quickResults");
     var slots = $("slots"), all, draft, selected, loading = false, failed = false;
 
@@ -117,7 +126,7 @@ window.MowjNavigation = function (ctx, showTab) {
       var matches = [], exact = [];
       function match(c) {
         if (!c || seen[c.id]) return;
-        var alias = c.base === "GZT.tr" ? "جیزدتی" : "";
+        var alias = c.base === "GZT.tr" ? "جیزدتی" : window.MowjGem ? normalize(window.MowjGem.alias(c.base)).replace(/\s/g,"") : "";
         if (q) {
           if (!c.quickName) {
             c.quickName = normalize(c.name).replace(/\s/g,"");
@@ -256,7 +265,9 @@ window.MowjNavigation = function (ctx, showTab) {
       showTab("country-" + country.code);
     }
     function draw() {
-      perPage = window.innerWidth < 620 ? 8 : 12;
+      var columns = window.innerWidth < 620 ? 2 : 3;
+      var compact = window.innerHeight <= 540 && window.innerWidth <= 980;
+      perPage = columns * (compact ? Math.max(2,Math.min(4,Math.floor((window.innerHeight-195)/54))) : 4);
       var pages = Math.ceil(results.length / perPage);
       page = Math.max(0,Math.min(page,pages-1));
       grid.textContent = "";
@@ -365,6 +376,7 @@ window.MowjNavigation = function (ctx, showTab) {
     $("pin").setAttribute("aria-label",$("pin").title);
     $("pin").classList.toggle("pinned",Boolean(pinned));
   };
+  window.MowjPhone(ctx);
   quickAccess();
   countryPicker(showTab);
 };

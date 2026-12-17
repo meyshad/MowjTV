@@ -338,7 +338,7 @@ test("playlist checks try backups, promote success, and respect cancellation", a
   const source = script.slice(start, script.indexOf("  /*", start));
   const results = [];
   const sandbox = {
-    SOURCE_LIMIT: 4, PROBE_TIMEOUT_MS: 1000, AbortController, setTimeout, clearTimeout,
+    gem: null, SOURCE_LIMIT: 4, PROBE_TIMEOUT_MS: 1000, AbortController, setTimeout, clearTimeout,
     list: { refreshRow() {} }, setStatus: (id, code) => results.push(code),
     fetch: async (url) => url.includes("backup")
       ? new Response("#EXTM3U\n#EXTINF:6,\nvideo.ts")
@@ -354,6 +354,9 @@ test("playlist checks try backups, promote success, and respect cancellation", a
   sandbox.probe.abortAll();
   assert.equal(await pending, 0);
   assert.deepEqual(results, [1, 2]);
+  sandbox.gem = { supports: c => c.base === "GEMFood.tr" };
+  assert.equal(await sandbox.probe.check({ ...channel, base: "GEMFood.tr" }), 0);
+  assert.deepEqual(results, [1, 2], "a failed probe must not mark a relay-capable channel offline");
 });
 
 test("reads online only the small categories, from the same playlists as the build", async () => {
@@ -526,6 +529,7 @@ test("country picker and shortcuts match the packaged feeds", async () => {
   assert.deepEqual(catalog.shortcuts, generated.shortcuts);
   assert.equal(catalog.shortcuts[0][1], "GZT");
   assert.equal(catalog.shortcuts.length, 6);
+  assert.equal(catalog.shortcuts[3][0],"GEMFood.tr@SD");
   const html = await asset("index.html");
   assert.ok(html.indexOf('id="scanBtn"') < html.indexOf('id="infoBtn"'));
   assert.doesNotMatch(html, /demo|offline\.js/i);

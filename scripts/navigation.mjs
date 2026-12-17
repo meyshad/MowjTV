@@ -1,7 +1,7 @@
 // Build the TV picker and six launch tiles from the same feeds as all.json.
 // Region names are resolved here because many TV browsers lack Intl.DisplayNames.
 const preferred = ["IR","TR","AF","US","UK","DE","FR","CA","AE","TJ","IN","IT"];
-const shortcuts = ["GZT.tr","IranInternational.uk","PMC.ae","iFilm2.ir","NavahangTV.fi","PersianaCinema.fr"];
+const shortcuts = ["GZT.tr","IranInternational.uk","PMC.ae","GEMFood.tr","NavahangTV.fi","PersianaCinema.fr"];
 const labels = {
   US: "آمریکا", UK: "بریتانیا", AE: "امارات", MO: "ماکائو", HK: "هنگ کنگ",
   ZA: "آفریقای جنوبی", PS: "فلسطین", AZ: "آذربایجان",

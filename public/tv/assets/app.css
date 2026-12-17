@@ -751,20 +751,6 @@ svg {
   max-width: 34rem;
 }
 
-.spinner {
-  width: 2.6rem;
-  height: 2.6rem;
-  margin-bottom: 1rem;
-  border: 0.26rem solid rgba(255, 255, 255, 0.16);
-  border-top-color: var(--text);
-  border-radius: 50%;
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
 .status-actions {
   display: flex;
   margin-top: 1.2rem;
@@ -1248,7 +1234,7 @@ svg {
 
 /* ---------- Phones and narrow windows ---------- */
 
-@media (max-width: 820px), (orientation: portrait) and (max-width: 1100px) {
+@media (max-width: 820px), (orientation: portrait) and (max-width: 1100px), (max-width: 980px) and (max-height: 540px) {
   body {
     overflow: auto;
   }

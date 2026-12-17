@@ -1,0 +1,16 @@
+{
+  "GEMFood.tr": ["gemfood", "جم فود", "GEM Food", "cooking"],
+  "GEMFood2.tr": ["gemf2", "جم فود ۲", "GEM Food 2", "cooking"],
+  "GEMBollywood.tr": ["gembolly", "جم بالیوود", "GEM Bollywood", "movies"],
+  "GEMClassic.tr": ["gemclassic", "جم کلاسیک", "GEM Classic", "movies"],
+  "GEMComedy.tr": ["gemcom", "جم کمدی", "GEM Comedy", "comedy"],
+  "GEMEntertainment.tr": ["gement", "جم سرگرمی", "GEM Entertainment", "entertainment"],
+  "GEMFilm.tr": ["gemfilm", "جم فیلم", "GEM Film", "movies"],
+  "GEMFit.tr": ["gemfit", "جم فیت", "GEM Fit", "lifestyle"],
+  "GEMJunior.tr": ["gemjun", "جم جونیور", "GEM Junior", "kids"],
+  "GEMKids.tr": ["gemkids", "جم کیدز", "GEM Kids", "kids"],
+  "GEMLife.tr": ["gemlife", "جم لایف", "GEM Life", "lifestyle"],
+  "GEMNature.tr": ["gemnat", "جم نیچر", "GEM Nature", "documentary"],
+  "GEMPixel.tr": ["gempixel", "جم پیکسل", "GEM Pixel", "movies"],
+  "GEMSports2.tr": ["gemsports2", "جم اسپورت ۲", "GEM Sports 2", "sports"]
+}

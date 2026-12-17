@@ -21,6 +21,7 @@
  * usage: node scripts/build-data.mjs [--no-logos] [--force-logos]
  *   --no-logos: fetch no new logos (unused ones are still removed)
  */
+import { collectCooking } from "./cooking.mjs";
 import { navigationScript } from "./navigation.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
@@ -48,6 +49,7 @@ const SOURCES = {
   movies: ["categories/movies", "categories/series"],
   kids: ["categories/kids", "categories/animation"],
   documentary: ["categories/documentary", "categories/science", "categories/education"],
+  cooking: ["categories/cooking"],
   entertainment: [
     "categories/entertainment", "categories/comedy", "categories/lifestyle", "categories/cooking",
     "categories/travel", "categories/outdoor", "categories/auto", "categories/classic", "categories/culture",
@@ -58,7 +60,6 @@ const SOURCES = {
   eur: ["regions/eur"],
   asia: ["regions/eas", "regions/sea", "regions/sas", "regions/cas"],
   amer: ["regions/noram", "regions/latam"],
-  other: ["regions/afr", "regions/oce", "regions/cis"],
   all: ["index"],
 };
 
@@ -267,6 +268,7 @@ async function main() {
     bodies[key] = { hidden, playable: playableCount, c: rows };
     console.log(`${key.padEnd(14)} ${String(rows.length).padStart(5)} channels (${playableCount} playable, ${hidden} hidden)`);
   }
+  collectCooking(bodies);
   const version = `${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${createHash("sha1")
     .update(JSON.stringify(bodies)).digest("hex").slice(0, 8)}`;
   await writeFile(new URL("navigation.js", DATA_DIR), navigationScript(bodies.all.c));

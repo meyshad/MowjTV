@@ -2,7 +2,7 @@
 
 Only deploy a proxy for content you are authorized to access and retransmit. Do not use it to bypass DRM, payments, authentication, regional restrictions, or other access controls. Review the current terms of both your hosting provider and the stream source before deployment.
 
-Before a proxy is needed, Mowj TV checks alternative sources for the same channel from IPTV-ORG. This approach is lighter and does not consume bandwidth on your server.
+The [PHP overlay](hosting/gem/README.md) tries direct playback first for every bundled channel. If playback fails, the player switches to a catalog route on the host. The static release has no relay.
 
 ## What Can a Proxy Help With?
 
@@ -36,9 +36,9 @@ That design creates an open proxy and an SSRF attack surface. A secure implement
 - allowlist every permitted hostname;
 - generate rewritten HLS segment URLs with short-lived, server-signed tokens;
 - reject local, private, and metadata IP ranges as well as unapproved redirects;
-- enforce rate limits and private access controls;
-- correctly rewrite master and media playlists, segments, encryption keys, and initialization segments;
-- forward Range headers and preserve 206 and 416 responses.
+- enforce rate limits and verify signed media requests;
+- rewrite supported master and media playlists, segments and initialization segments, rejecting protected streams;
+- handle byte ranges with 206 and 416 responses.
 
 Related security guidance: https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html
 

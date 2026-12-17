@@ -16,4 +16,4 @@ An unavailable stream, regional restriction, CORS failure, or content ownership 
 
 ## Proxy Security
 
-This repository does not provide a ready-to-use streaming proxy. Any proxy implementation must enforce a host allowlist, block private and metadata IP ranges, validate every redirect, apply rate limits and access controls, and never accept an unrestricted user-supplied destination URL.
+The optional [PHP relay](hosting/gem/README.md) serves public catalog entries without a login. Keep signing keys and deployment archives out of the web root and source control. Any proxy implementation must enforce a host allowlist, block private and metadata IP ranges, validate every redirect, apply rate limits and access controls, and never accept an unrestricted user-supplied destination URL.
