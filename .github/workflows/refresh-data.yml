@@ -1,62 +1,94 @@
-name: Refresh channel data
+name: Publish Mowj TV
 
-# Once a week: download the IPTV-ORG playlists again, keep only browser-playable
-# channels, fetch new or changed logos, rebuild release/tv.zip and publish the
-# site to the gh-pages branch. Nothing is committed when nothing changed.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "public/tv/**"
+      - "scripts/build-release.mjs"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
+      - ".github/workflows/refresh-data.yml"
   schedule:
     - cron: "17 2 * * 0"
   workflow_dispatch:
+    inputs:
+      refresh:
+        description: Refresh channel lists and logos before publishing
+        type: boolean
+        default: true
 
 permissions:
   contents: write
+  pages: write
 
 concurrency:
   group: refresh-data
   cancel-in-progress: false
 
 jobs:
-  refresh:
+  publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      REFRESH: ${{ github.event_name == 'schedule' || inputs.refresh == true }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Build channel data and logos
+      - name: Refresh channel data and logos
+        if: env.REFRESH == 'true'
         run: node scripts/build-data.mjs
 
-      - name: Build the hosting package
+      - name: Build the static site from the current source
         run: node scripts/build-release.mjs
 
-      - name: Commit the refreshed data
-        id: commit
+      - name: Commit the weekly snapshot
+        if: env.REFRESH == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/tv/data public/tv/logos scripts/logo-sources.json release
-          if git diff --cached --quiet; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
+          if ! git diff --cached --quiet; then
             git commit -m "chore(data): refresh channel lists and logos"
-            git push
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git push origin HEAD:main
           fi
 
-      - name: Publish to gh-pages
-        if: steps.commit.outputs.changed == 'true'
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+
+      - name: Publish the static release to gh-pages
         run: |
-          git fetch origin gh-pages
-          git worktree add -B gh-pages ../site origin/gh-pages
-          # Same layout as the hosting package: a root page that redirects to tv/, and the app in tv/.
-          rsync -a --delete --exclude .git --exclude CNAME --exclude .nojekyll --exclude tv.zip release/ ../site/
-          touch ../site/.nojekyll
-          cd ../site
+          test -s release/index.html
+          test -s release/tv/index.html
+          test -s release/tv/assets/app.js
+          test -s release/tv/data/index.json
+          rsync -a --delete --exclude /.git --exclude /CNAME --exclude /.nojekyll --exclude /tv.zip release/ site/
+          touch site/.nojekyll
+          cd site
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Deploy refreshed channel data"
-            git push origin gh-pages
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Publish Mowj TV from $(git -C .. rev-parse --short HEAD)"
+            git push origin HEAD:gh-pages
+          fi
+
+      # Pushes made with GITHUB_TOKEN may not start a Pages build.
+      - name: Request a Pages build if the published revision is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          endpoint="repos/$GITHUB_REPOSITORY/pages/builds"
+          latest=$(gh api "$endpoint/latest" --jq 'select(.status != "errored") | .commit')
+          if [ "$latest" != "$(git -C site rev-parse HEAD)" ]; then
+            gh api --method POST "$endpoint"
           fi
