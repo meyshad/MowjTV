@@ -1,69 +1,70 @@
 # Mowj TV
 
-[Open the live app](https://meyshad.github.io/MowjTV/)
+[Watch on GitHub Pages](https://meyshad.github.io/MowjTV/) · [Download the static site](https://github.com/meyshad/MowjTV/raw/refs/heads/main/release/tv.zip) · [Persian installation guide](DEPLOY.fa.md)
 
-موج یک رابط فارسی، استاتیک و سازگار با ریموت برای مرور و پخش شبکه‌های IPTV در مرورگر تلویزیون است. هستهٔ پروژه به بک‌اند، دیتابیس یا پروکسی نیاز ندارد و برای تلویزیون‌های Samsung، از جمله سری AU، بهینه شده است.
+موج یک پخش کننده فارسی برای تماشای شبکه های تلویزیونی در مرورگر تلویزیون، موبایل و کامپیوتر است. در نسخه گیت هاب، پخش مستقیم است و در نسخه مجهز به پروکسی، اگر اتصال مستقیم برقرار نشود، پخش از طریق سرور امتحان می شود.
 
-> Mowj TV is a lightweight, RTL, remote-friendly IPTV web client. The static release ships a snapshot of IPTV-ORG's public lists and plays streams directly. The optional [PHP deployment](hosting/gem/README.md) can relay any channel in the bundled catalog when direct playback fails.
+Mowj TV is a Persian, right-to-left IPTV player designed for TV remotes, touchscreens and keyboards. Browse the bundled [IPTV-ORG](https://github.com/iptv-org/iptv) catalog, pick a channel and press OK to play.
 
 ## Features
 
-- An emerald focus outline, a preview of the selected channel and full rows sized to fit the screen
-- Browse by country, topic or region. Search countries in Persian or English and change the selected country from the list header
-- Six editable shortcuts, favorites and the 30 most recently played channels are saved in the current browser
-- Playable-first lists: channels that played on this connection move to the top, and channels that usually fail here are dimmed, moved to the end and skipped by CH+/CH-
-- Built for TV browsers: nothing scrolls inside the page; the channel list turns whole pages with large buttons (or by walking past the last row), and every category is visible at once, so both the D-pad and a remote-controlled pointer work well
-- Hands-free fullscreen: after 30 seconds of playback with no key, pointer, click, wheel or touch, the channel goes fullscreen (never while a menu is open, paused or failed; leaving fullscreen starts a fresh 30 seconds)
-- Full D-pad navigation with one high-contrast focus style, Back-key handling, number keys to jump to a channel, and CH+/CH- or Up/Down to zap in fullscreen
-- Data-saving playback: automatic quality is capped at 480p; a higher quality can be chosen from the quality menu and is remembered
-- Cautious adaptive bitrate tuned for slow, unstable connections, with bounded reconnects and no download while paused or hidden
-- A short playlist check when the remote rests on a channel. The optional scan checks up to 200 channels per press. Both the check and the player try up to four sources per channel, and a playlist response alone does not guarantee playback
-- Works on any host, even where GitHub is blocked: the page, hls.js, the font, the channel lists and 64px WebP logos (about 1-2 KB each) all ship with the site; only the video streams come from each channel's own server
-- Persian, Turkey, sports, music, kids and documentary merge new IPTV-ORG URLs with bundled alternatives by exact channel and feed ID. After a 4.5-second timeout the app uses the bundled copy and skips online refreshes for a day. Large lists always load from the same host as the app
-- The build filters HTTP-only links, known CORS locks, DASH and custom header requirements. Reachability still depends on the viewer’s connection and browser
-- Channel lists are cached until the data changes: opening the app costs one small version check, and an old cached list is never shown after an update
-- `npm run refresh-data` (and a weekly GitHub Action) refreshes the lists and logos and rebuilds the package
-- Responsive layout for TVs, desktops and phones
-- On phones, tap fullscreen for landscape playback. The player requests hidden browser controls and locks orientation where supported. It uses native video fullscreen on WebKit-only devices or rotates the in-page player when needed. Toggle picture fit to show cropped edges. Automatic rotation stays unlocked.
+- **Find a channel.** Browse by country, region or topic, including cooking. Search countries in Persian or English. The browser tab shows the channel name during playback.
+- **Personalize the home screen.** Edit six shortcuts, including GZT and GEM Food by default. Favorites, recent channels and playback settings stay in the current browser.
+- **Use a TV remote.** Navigate with the D-pad, enter a channel number or use CH+ and CH-. Press OK again for fullscreen and Back to leave. On TVs and desktops, playback expands after 30 seconds without input.
+- **Watch on a phone.** Rotate during playback or tap fullscreen for landscape viewing. Use the picture fit control to see cropped edges. Orientation lock and hidden browser controls depend on device support.
+- **Control data use.** When several HLS qualities are available, automatic mode starts low and targets up to 480p. The player uses the lowest available quality if all options exceed that limit. A single 720p or 1080p stream still consumes its original bandwidth.
+- **Check availability.** The button above the list checks up to 200 channels per run. A playlist response does not guarantee playback. Channels that played successfully on this device are prioritized.
+
+## Which version should I use?
+
+| Version | Playback | Requirements |
+| --- | --- | --- |
+| [GitHub Pages](https://meyshad.github.io/MowjTV/) and [static ZIP](release/tv.zip) | Direct playback with alternative sources where available | Static HTTPS hosting. Includes Vazirmatn and hls.js. |
+| [Optional PHP deployment](hosting/gem/README.md) | Direct playback first, then a server relay for bundled channels. The loading animation adds a server icon during fallback. | Configured PHP host with cURL, outbound HTTPS and sufficient transfer allowance. |
+
+The PHP relay forwards video at its source quality. It consumes host bandwidth and cannot repair an offline source or convert video to a lower resolution. The licensed site font, generated PHP configuration and relay signing key are excluded from the public package. See the [proxy guide](PROXY.md) before deploying a relay.
 
 ## Quick Start
 
-For conventional static hosting, extract [`release/tv.zip`](./release/tv.zip) into the public root of your server (for example `public_html`) and open `/tv/`; the domain root also redirects there. See [DEPLOY.md](./DEPLOY.md) for detailed instructions, or [DEPLOY.fa.md](./DEPLOY.fa.md) for steps in Persian.
+**Static hosting.** Extract [release/tv.zip](release/tv.zip) into your web root and open `/tv/`. The included root page redirects to `tv/`. If your domain already has a homepage, upload only the `tv/` folder. See the [deployment guide](DEPLOY.md) for permissions and remote controls.
 
-You can also serve `public/tv/` directly from any HTTPS-enabled static web server without a build step. For local development:
+**Local preview.** From the repository root, serve the standalone player and open [localhost:8000/tv/](http://localhost:8000/tv/).
+
+```bash
+python3 -m http.server 8000 --bind 127.0.0.1 --directory public
+```
+
+**Development.** Use Node.js 22.13 or newer. Install PHP 8.3+ for the relay tests and the `zip` command for packaging.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-To validate the project:
+Run the build and browser compatibility checks before the full suite, which also covers phone rotation and the relay.
 
 ```bash
 npm test
+node --test tests/*.test.mjs
 npm run lint
 ```
 
-## Project Structure
+## Publishing and channel updates
 
-- `public/tv/`: the primary, standalone TV interface
-- `app/`: the entry page that redirects visitors to `/tv/`
-- `tests/`: build, compatibility, behavior, and output-size checks
-- `scripts/build-data.mjs`: combines the IPTV-ORG playlists with its full streams API at build time, keeps compatible candidates as compact JSON in `public/tv/data/` (with `index.json` naming the data version) and builds the logos in `public/tv/logos/`
-- `scripts/persian.m3u` contains additional Persian sources from [IPTV Iran](https://github.com/shayanline/iptv-iran). Keep the exact feed ID when adding alternatives. Check the media playlist, segment response, codec and cross-origin access before preferring a URL.
-- `scripts/build-release.mjs`: builds `release/` (the site, a root redirect to `tv/`, and `tv.zip`)
-- `release/`: the ready-to-upload hosting package
+Edit the player in [public/tv/](public/tv/). Run `npm run build-release` to regenerate the static folder and ZIP before committing. Run `npm run refresh-data` to fetch channel data and logos and rebuild the package.
 
-## Data, Privacy, and Limitations
+[Publish Mowj TV](https://github.com/meyshad/MowjTV/actions/workflows/refresh-data.yml) builds the site from `main` when the player, packaging script, license, third-party notices or workflow changes. It publishes the static files to `gh-pages`, where the root redirects to `tv/`. The weekly job also refreshes the catalog and logos. For a manual deployment without fetching new data, clear the refresh checkbox in **Run workflow**.
 
-Channel lists come from [IPTV-ORG](https://github.com/iptv-org/iptv) and are bundled when the package is built; playback connects directly to each channel's stream host. This repository and the Mowj TV website do not store video files. Channel names, logos, and programming remain the property of their respective owners.
+GitHub Pages updates independently of any self-hosted copy. After a catalog change, rebuild the [PHP overlay](hosting/gem/README.md) to keep its channel routes in sync.
 
-Streams may fail because of CORS restrictions, regional limitations, DRM, unsupported codecs, insecure HTTP sources, or unavailable upstream servers. Shortcuts, viewing history, favorites, availability results, settings, and playlist caches stay in the current browser's local storage. Online playlist refreshes and requests to stream hosts expose the viewer’s IP address and standard browser metadata to those services.
+## Data and privacy
 
-Mowj TV does not bypass DRM, payments, authentication, or access restrictions. Only watch streams you are authorized to access. The project is independent and is not affiliated with or endorsed by Samsung or IPTV-ORG. [PROXY.md](./PROXY.md) provides security guidance only; the project does not include a ready-to-use streaming proxy.
+Channel lists are bundled with the app. Selected categories can also refresh online. Additional Persian sources in [scripts/persian.m3u](scripts/persian.m3u) come from [IPTV Iran](https://github.com/shayanline/iptv-iran). Keep exact channel and feed IDs when adding alternatives.
 
-## Contributing and License
+The browser stores shortcuts, history, favorites, availability results, preferences and playlist caches locally. Direct requests share the viewer's IP address and browser metadata with the contacted service. During relay playback, the hosting server also receives the viewer's requests. The repository contains no recordings.
 
-Issues and pull requests are welcome. Run `npm test` and `npm run lint` before submitting a change. Report security concerns according to [SECURITY.md](./SECURITY.md).
+Availability depends on the network, region, browser codecs, CORS policy and stream provider. Watch only streams you are authorized to access. Channel names, logos and programs belong to their owners. Mowj TV is independent of Samsung and IPTV-ORG.
 
-Mowj TV is released under the [MIT License](./LICENSE). Third-party licenses and attribution are listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+## Contributing and license
+
+Issues and pull requests are welcome. Follow the [security policy](SECURITY.md) for private vulnerability reports. The project uses the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled libraries, fonts and attribution.
