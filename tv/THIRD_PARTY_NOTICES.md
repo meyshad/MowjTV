@@ -35,3 +35,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Player cover and navigation
+
+[Ocean wave by Eric Prouzet](https://unsplash.com/photos/a-large-wave-is-breaking-in-the-ocean-Z5SKFPiT14A) via [Unsplash](https://unsplash.com/license).
+The country picker uses channel identifiers from IPTV-ORG and localized names from Intl.DisplayNames. Digikala New 2.200 is a proprietary font (© 2025 Digikala) hosted with the site owner's confirmed permission for Mowj TV. The public repository and release archive exclude its binary. Independent installations use the bundled Vazirmatn font.

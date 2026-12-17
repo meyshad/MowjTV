@@ -3,17 +3,87 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0f17" />
+    <meta name="theme-color" content="#0b1110" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="تلویزیون زنده، سبک و کم‌مصرف، سازگار با ریموت تلویزیون" />
+    <meta name="description" content="تلویزیون زنده، سبک و کم مصرف، سازگار با ریموت تلویزیون" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="assets/touch-icon.png" />
     <title>موج — تلویزیون زنده</title>
-    <link rel="stylesheet" href="./assets/app.css?v=20261119" />
-    <script defer src="./assets/vendor/hls.min.js?v=1.6.16"></script>
-    <script defer src="./assets/lists.js?v=20261212"></script>
+    <script>
+      // The licensed webfont is installed separately on Mowj and its local preview.
+      (function () {
+        if (!/^(?:(?:www\.)?m-web\.ir|localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+        document.documentElement.classList.add("site-font");
+        var font = document.createElement("link");
+        font.rel = "preload";
+        font.as = "font";
+        font.type = "font/woff2";
+        font.crossOrigin = "anonymous";
+        font.href = "assets/fonts/digikala-variable-v2.200.woff2";
+        document.head.appendChild(font);
+      })();
+    </script>
+    <link rel="stylesheet" href="./assets/app.css?v=2026121702" />
+    <script defer src="./assets/lists.js?v=2026121404"></script>
+
+    <link rel="stylesheet" href="assets/emerald.css?v=2026121705">
+    <script defer src="data/navigation.js?v=2026121702"></script>
+    <script defer src="assets/screen.js?v=2026121705"></script>
+    <script defer src="assets/navigation.js?v=2026121705"></script>
     <script defer src="./assets/idle.js?v=20261119"></script>
-    <script defer src="./assets/app.js?v=2026121201"></script>
+    <script defer src="./assets/app.js?v=2026121705"></script>
   </head>
   <body>
+    <div id="intro" aria-hidden="true">
+      <svg class="tide" viewBox="0 0 1200 260" preserveAspectRatio="none" focusable="false">
+        <defs>
+          <linearGradient id="foam">
+            <stop stop-color="#269771" stop-opacity="0"/>
+            <stop offset=".25" stop-color="#83ebbc" stop-opacity=".65"/>
+            <stop offset=".44" stop-color="#269771" stop-opacity="0"/>
+            <stop offset=".56" stop-color="#269771" stop-opacity="0"/>
+            <stop offset=".75" stop-color="#83ebbc" stop-opacity=".65"/>
+            <stop offset="1" stop-color="#269771" stop-opacity="0"/>
+          </linearGradient>
+          <path id="swell" d="M0 166C240 166 294 24 447 124S660 191 779 120 1020 87 1200 141"/>
+        </defs>
+        <g fill="none" stroke="url(#foam)" stroke-width="1">
+          <use xlink:href="#swell"/>
+          <use xlink:href="#swell" transform="translate(-16 23) scale(1.02 .86)" opacity=".72"/>
+          <use xlink:href="#swell" transform="translate(-32 46) scale(1.04 .72)" opacity=".5"/>
+          <use xlink:href="#swell" transform="translate(-48 69) scale(1.06 .58)" opacity=".32"/>
+          <use xlink:href="#swell" transform="translate(-64 92) scale(1.08 .44)" opacity=".18"/>
+        </g>
+      </svg>
+      <div class="signature">
+        <svg viewBox="0 0 64 54" focusable="false">
+          <defs><linearGradient id="jade" x2=".88" y2="1"><stop stop-color="#c5f2d9"/><stop offset="1" stop-color="#309771"/></linearGradient></defs>
+          <circle class="sun" fill="#bef5d9" cx="45" cy="12" r="7"/>
+          <path class="crest" fill="url(#jade)" d="M1 34C17 34 14 9 30 9c12 0 14 24 33 12C47 44 38 18 29 18 20 18 18 43 1 34Z"/>
+          <path class="wake" fill="url(#jade)" d="M4 42c17 3 19-25 34-13 9 7 15 9 24 4-15 22-25-3-33 4-7 6-14 15-25 5Z"/>
+        </svg>
+        <strong>موج</strong>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var intro = document.getElementById("intro");
+        var events = ["keydown", "mousedown", "touchstart", "click", "wheel"];
+        var timer = setTimeout(finish, 2300);
+        function finish(event) {
+          if (event && event.type === "animationend" && event.target !== intro) return;
+          clearTimeout(timer);
+          events.forEach(function (name) { document.removeEventListener(name, finish, true); });
+          if (intro.parentNode) intro.parentNode.removeChild(intro);
+        }
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+        else {
+          events.forEach(function (name) { document.addEventListener(name, finish, true); });
+          intro.addEventListener("animationend", finish);
+        }
+      })();
+    </script>
     <svg class="sprite" aria-hidden="true" focusable="false">
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" /></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" /></symbol>
@@ -36,6 +106,7 @@
       <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 5l11-2v13.5a3 3 0 1 1-2-2.83V7.4l-7 1.27V18.5a3 3 0 1 1-2-2.83z" /></symbol>
       <symbol id="i-film" viewBox="0 0 24 24"><path d="M3 4h18v16H3zm2 2v2h2V6zm12 0v2h2V6zM5 11v2h2v-2zm12 0v2h2v-2zM5 16v2h2v-2zm12 0v2h2v-2zM9 6v12h6V6z" /></symbol>
       <symbol id="i-kids" viewBox="0 0 24 24"><path d="M12 2a6 6 0 0 1 6 6c0 4.1-3.4 7.5-6 7.5S6 12.1 6 8a6 6 0 0 1 6-6zm-1.3 14h2.6l-.6 1.6c.8.9 1.3 2.3 1.3 4.4h-1.8c0-1.6-.4-2.6-1-3.3z" /></symbol>
+      <symbol id="i-cooking" viewBox="0 0 24 24"><path d="M5 14a5 5 0 0 1 1-10 7 7 0 0 1 12 0 5 5 0 0 1 1 10v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zm2 4v2h10v-2zm0-2h10v-4h1a3 3 0 1 0-1.3-5.7 5 5 0 0 0-9.4 0A3 3 0 1 0 6 12h1z" fill-rule="evenodd"/></symbol>
       <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M20 3c0 9.5-5.2 16-12.5 16-.9 0-1.8-.1-2.6-.4L3.4 20.1 2 18.7l1.5-1.5C3.2 16.3 3 15.4 3 14.5 3 7.2 9.8 3 20 3zm-3 3.2C11.6 6.9 7.7 9.6 6.4 15 8.8 11.4 12.3 8.4 17 6.2z" /></symbol>
       <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 2h2l1.8 5.7L20.5 9.5v2l-5.7 1.8L13 19h-2l-1.8-5.7-5.7-1.8v-2l5.7-1.8zM18 15h1.5l.7 2.3 2.3.7v1.5l-2.3.7-.7 2.3H18l-.7-2.3-2.3-.7V18l2.3-.7z" /></symbol>
       <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></symbol>
@@ -47,10 +118,16 @@
     <div class="app" id="app">
       <header class="topbar">
         <div class="brand" aria-label="موج، تلویزیون زنده">
-          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <img src="assets/wave.svg" alt="" />
           <strong>موج</strong>
         </div>
-        <div class="top-actions">
+        <div class="tabs" aria-label="فهرست ها">
+            <button data-nav id="channelsTab" class="selected"><svg><use xlink:href="#i-tv"/></svg>شبکه ها</button>
+            <button data-nav id="countriesTab" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/></g></svg>کشورها</button>
+            <button data-nav id="favTab"><svg><use xlink:href="#i-star"/></svg>محبوب ها</button>
+            <button data-nav id="recentTab"><svg viewBox="0 0 24 24" fill="none"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>تاریخچه پخش</button>
+          </div>
+          <div class="top-actions">
           <time class="clock" id="clock">--:--</time>
           <button class="icon-btn" id="sleepBtn" type="button" aria-label="تایمر خواب">
             <svg><use xlink:href="#i-moon" /></svg><span id="sleepLabel"></span>
@@ -62,53 +139,67 @@
       </header>
 
       <main class="main">
-        <nav class="catbar" id="cats" aria-label="دسته‌ها">
+        <nav class="catbar" id="cats" aria-label="دسته ها">
           <div class="cat-list" id="catList"></div>
           <div class="cat-pager is-hidden" id="catPager">
-            <button class="cat-page" id="catPrev" type="button" data-nav aria-label="دسته‌های قبلی">
+            <button class="cat-page" id="catPrev" type="button" data-nav aria-label="دسته های قبلی">
               <svg aria-hidden="true"><use xlink:href="#i-up" /></svg>
             </button>
             <span class="cat-page-info" id="catPageInfo"></span>
-            <button class="cat-page" id="catNext" type="button" data-nav aria-label="دسته‌های بعدی">
+            <button class="cat-page" id="catNext" type="button" data-nav aria-label="دسته های بعدی">
               <svg aria-hidden="true"><use xlink:href="#i-down" /></svg>
             </button>
           </div>
         </nav>
-        <aside class="side" aria-label="فهرست شبکه‌ها">
+        <aside class="side" aria-label="فهرست شبکه ها">
+          <div class="list-title"><strong id="listTitle">شبکه های فارسی</strong><button data-nav id="countryChange" class="is-hidden" aria-label="تغییر کشور" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><span class="count" id="count"></span>
+          <button id="scanBtn" type="button" class="scan is-hidden" data-nav aria-label="بررسی شبکه ها" title="بررسی آدرس پخش حداکثر ۲۰۰ شبکه">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9a9.3 9.3 0 0 1 17-2l1 2m0-5v5h-5m5 6a9.3 9.3 0 0 1-17 2l-1-2m0 5v-5h5" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="scanLabel">بررسی</span>
+          </button>
+          <button type="button" class="more" id="infoBtn" data-nav aria-label="اطلاعات فهرست" title="اطلاعات فهرست"><svg viewBox="0 0 24 24"><g stroke="currentColor" stroke-width="1.8" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v2"/></g></svg></button></div>
           <div class="search">
             <svg aria-hidden="true"><use xlink:href="#i-search" /></svg>
             <input id="search" type="search" autocomplete="off" spellcheck="false"
-              placeholder="جست‌وجوی شبکه…" aria-label="جست‌وجوی شبکه" enterkeyhint="search" />
-            <span class="count" id="count"></span>
+              placeholder="نام یا شماره شبکه" aria-label="جستجوی شبکه" enterkeyhint="search" />
+
           </div>
-          <div class="list" id="list" role="listbox" aria-label="شبکه‌ها"></div>
+          <div class="list" id="list" role="listbox" aria-label="شبکه ها"></div>
           <div class="pager is-hidden" id="pager">
-            <button class="page-btn" id="pagePrev" type="button" data-nav aria-label="صفحهٔ قبل">
-              <svg aria-hidden="true"><use xlink:href="#i-up" /></svg><span>صفحهٔ قبل</span>
+            <button class="page-btn" id="pagePrev" type="button" data-nav aria-label="قبلی">
+              <svg aria-hidden="true"><use xlink:href="#i-up" /></svg><span>قبلی</span>
             </button>
             <span class="page-info" id="pageInfo"></span>
-            <button class="page-btn" id="pageNext" type="button" data-nav aria-label="صفحهٔ بعد">
-              <span>صفحهٔ بعد</span><svg aria-hidden="true"><use xlink:href="#i-down" /></svg>
+            <button class="page-btn" id="pageNext" type="button" data-nav aria-label="بعدی">
+              <span>بعدی</span><svg aria-hidden="true"><use xlink:href="#i-down" /></svg>
             </button>
           </div>
           <div class="list-msg is-hidden" id="listMsg" role="status"></div>
-          <div class="list-foot" id="listFoot">
-            <span class="list-foot-text" id="listFootText"></span>
-            <button class="foot-btn is-hidden" id="scanBtn" type="button" data-nav
-              title="بررسی فهرست پخش و آدرس‌های جایگزین حداکثر ۲۰۰ شبکه">بررسی شبکه‌ها</button>
-          </div>
         </aside>
 
-        <section class="stage" aria-label="پخش زنده">
+        <section class="stage waiting" id="stage" aria-label="پخش زنده">
           <div class="player" id="player" tabindex="-1">
             <video id="video" playsinline preload="none"></video>
             <div class="idle" id="idle">
-              <span class="brand-mark big" aria-hidden="true"><i></i><i></i><i></i></span>
-              <strong>یک شبکه انتخاب کن</strong>
-              <small>با جهت‌های ریموت حرکت کن و OK را بزن</small>
+              <div class="cover-copy">
+                <span id="previewMeta"></span><strong id="previewName" dir="auto">موج</strong>
+                <div class="cover-actions"><button data-nav id="tune" class="btn primary"><svg><use xlink:href="#i-play"/></svg>پخش زنده</button>
+                <button data-nav id="pin" class="btn" aria-label="افزودن به محبوب ها" title="افزودن به محبوب ها"><svg><use id="pinIcon" xlink:href="#i-star"/></svg></button></div>
+              </div>
             </div>
             <div class="status is-hidden" id="status" role="status" aria-live="polite">
-              <span class="spinner" id="spinner" aria-hidden="true"></span>
+              <span class="relay-motion" aria-hidden="true" dir="ltr">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>
+                <i></i>
+                <span class="relay-hop">
+                  <span class="relay-node">
+                    <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="8" rx="2.4"/><rect x="2" y="13" width="20" height="8" rx="2.4"/><path d="M12 7h6m-6 10h6"/><circle cx="6.5" cy="7" r="1"/><circle cx="6.5" cy="17" r="1"/></svg>
+                  </span>
+                  <i></i>
+                </span>
+                <b><img src="assets/wave.svg" alt="" /></b><i></i>
+                <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M10 8l5 3-5 3z"/></svg>
+              </span>
               <strong id="statusTitle"></strong>
               <small id="statusText"></small>
               <div class="status-actions is-hidden" id="statusActions">
@@ -139,20 +230,62 @@
               <button class="ctl wide" id="qualityBtn" type="button" aria-haspopup="menu" aria-label="کیفیت تصویر">
                 <svg><use xlink:href="#i-gear" /></svg><span id="qualityLabel">۴۸۰p</span>
               </button>
-              <button class="ctl" id="favBtn" type="button" aria-label="افزودن به محبوب‌ها"><svg><use id="favUse" xlink:href="#i-star" /></svg></button>
-              <button class="ctl" id="fullBtn" type="button" aria-label="تمام‌صفحه"><svg><use xlink:href="#i-full" /></svg></button>
+              <button class="ctl" id="favBtn" type="button" aria-label="افزودن به محبوب ها"><svg><use id="favUse" xlink:href="#i-star" /></svg></button>
+              <button class="ctl" id="fitBtn" type="button" aria-label="نمایش کامل تصویر" data-nav><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 5v14M17 5v14"/></g></svg></button>
+              <button class="ctl" id="nativeBtn" type="button" aria-label="تمام صفحه افقی" data-nav><svg><use xlink:href="#i-full" /></svg></button>
+              <button class="ctl" id="fullBtn" type="button" aria-label="تمام صفحه"><svg><use xlink:href="#i-full" /><path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/></svg></button>
             </div>
           </div>
           <div class="now" id="now">
             <span class="now-logo logo" id="nowLogo"></span>
             <span class="now-copy">
-              <strong id="nowName">شبکه‌ای انتخاب نشده</strong>
-              <small id="nowMeta">کیفیت پیش‌فرض ۴۸۰p برای مصرف کمتر اینترنت</small>
+              <strong id="nowName">شبکه ای انتخاب نشده</strong>
+              <small id="nowMeta">کیفیت پیش فرض ۴۸۰p برای مصرف کمتر اینترنت</small>
             </span>
             <span class="now-badge" id="nowBadge"></span>
           </div>
+          <div class="shortcut" id="shortcut"><div class="shortcut-title"><strong>دسترسی سریع</strong>
+            <button type="button" id="editQuick" data-nav aria-label="ویرایش دسترسی سریع" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l4 4M4 20l5-1 12-12a2.8 2.8 0 0 0-4-4L5 15z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>ویرایش
+            </button></div><div class="tiles" id="tiles"></div></div>
         </section>
       </main>
+    </div>
+
+    <div class="modal is-hidden" id="countriesModal" role="dialog" aria-modal="true" aria-labelledby="countryHeading">
+      <div class="card country-card">
+        <div class="country-head">
+          <h2 id="countryHeading">انتخاب کشور</h2><span class="count" id="countryCount"></span>
+          <button id="countryClose" data-nav aria-label="بستن فهرست کشورها"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
+        <div class="search"><svg aria-hidden="true"><use xlink:href="#i-search"/></svg>
+          <input type="search" data-nav id="countryQuery" aria-label="جستجوی کشور" placeholder="نام کشور به فارسی یا انگلیسی" autocomplete="off" />
+        </div>
+        <div id="countryGrid"></div>
+        <p id="countryEmpty" class="is-hidden" role="status">کشوری با این نام پیدا نشد.</p>
+        <div class="pager" id="countryPager">
+          <button class="page-btn" data-nav id="countryPrev" aria-label="کشورهای قبلی">قبلی</button>
+          <span id="countryPage" class="page-info" aria-live="polite"></span>
+          <button class="page-btn" data-nav id="countryNext" aria-label="کشورهای بعدی">بعدی</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal is-hidden" id="quickModal" role="dialog" aria-modal="true" aria-labelledby="quickHeading">
+      <div class="card chooser">
+        <h2 id="quickHeading">ویرایش دسترسی سریع</h2>
+        <p>جایگاه را انتخاب کن و شبکه دلخواهت را پیدا کن.</p>
+        <div id="slots"></div>
+        <div class="search"><svg aria-hidden="true"><use xlink:href="#i-search"/></svg>
+          <input id="quickSearch" data-nav type="search" aria-label="جستجو در همه شبکه ها" placeholder="جستجو در همه شبکه ها" autocomplete="off" />
+        </div>
+        <div id="quickResults"></div>
+        <div class="quick-actions">
+          <button class="btn primary" data-nav id="quickSave">ذخیره</button>
+          <button class="btn" data-nav id="quickCancel">انصراف</button>
+          <button data-nav id="quickReset">پیش فرض</button>
+        </div>
+      </div>
     </div>
 
     <div class="menu is-hidden" id="qualityMenu" role="menu" aria-label="کیفیت تصویر"></div>
@@ -161,25 +294,14 @@
       <div class="card">
         <h2 id="helpTitle">راهنمای ریموت</h2>
         <dl class="keys">
-          <dt>▲ ▼</dt><dd>حرکت در فهرست (بعد از آخرین ردیف، صفحه عوض می‌شود) · در تمام‌صفحه: شبکه قبل/بعد</dd>
-          <dt>◀ ▶</dt><dd>جابه‌جایی بین دسته‌ها، فهرست، پخش‌کننده و دکمه‌ها</dd>
-          <dt>OK</dt><dd>پخش شبکه · روی شبکهٔ در حال پخش: تمام‌صفحه</dd>
-          <dt>۰–۹</dt><dd>رفتن مستقیم به شمارهٔ شبکه</dd>
-          <dt>CH+ CH−</dt><dd>شبکه بعد/قبل (از شبکه‌های کم‌رنگ رد می‌شود)</dd>
-          <dt>Back</dt><dd>بستن پنجره، خروج از تمام‌صفحه، یا برگشت به دسته‌ها</dd>
+          <dt>▲ ▼</dt><dd>حرکت در فهرست (بعد از آخرین ردیف، صفحه عوض می شود) · در تمام صفحه: شبکه قبل/بعد</dd>
+          <dt>◀ ▶</dt><dd>جابه جایی بین دسته ها، فهرست، پخش کننده و دکمه ها</dd>
+          <dt>OK</dt><dd>پخش شبکه · روی شبکه در حال پخش: تمام صفحه</dd>
+          <dt>۰–۹</dt><dd>رفتن مستقیم به شماره شبکه</dd>
+          <dt>CH+ CH−</dt><dd>شبکه بعد/قبل (از شبکه های کم رنگ رد می شود)</dd>
+          <dt>Back</dt><dd>بستن پنجره، خروج از تمام صفحه، یا برگشت به دسته ها</dd>
         </dl>
-        <p class="note">
-          کیفیت «خودکار» تا ۴۸۰p است تا اینترنت کمتری مصرف شود؛ از دکمهٔ کیفیت
-          می‌توانی کیفیت بالاتر را انتخاب کنی و انتخابت ذخیره می‌شود. شبکه‌هایی
-          که لینک ناامن (HTTP)، قفل CORS یا سرآیند ویژه دارند در مرورگر پخش نمی‌شوند و
-          نمایش داده نمی‌شوند.
-        </p>
-        <p class="note">
-          شبکه‌هایی که روی اینترنت تو پخش شده‌اند بالای فهرست می‌آیند و آن‌هایی که معمولاً
-          پخش نمی‌شوند کم‌رنگ و در انتهای فهرست‌اند. این نتیجه فقط روی همین دستگاه ذخیره
-          می‌شود. دکمهٔ «بررسی شبکه‌ها» زیر فهرست، هر بار آدرس‌های حداکثر ۲۰۰ شبکه را بررسی می‌کند.
-          پاسخ سرور به این بررسی کوتاه، پخش تصویر و صدا را تضمین نمی‌کند.
-        </p>
+        <p class="note" id="listFootText"></p>
         <button class="btn primary" id="helpClose" type="button">متوجه شدم</button>
       </div>
     </div>
